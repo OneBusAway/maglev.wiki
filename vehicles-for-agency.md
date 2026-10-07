@@ -88,6 +88,10 @@ None identified.
 
 ## Implementation Decisions
 
+**Standardized stop records (SD-STOP-01 / SD-STOP-02).**
+
+Status-stop and parent references follow [[Stop-Records]], including raw-entity-ID fallback for missing/empty codes and full parent-station references when references are enabled. Empty-code fallback matches Java; preserving non-empty codes verbatim instead of trimming and returning full parent records are deliberate shared deviations. See the shared page for citations, rationale, and client impact. This is the intended contract, not implementation coverage.
+
 **`ageInSeconds=0` applies a strict zero-second cutoff, not "no filter".**
 
 The legacy Java condition `_ageInSeconds != null && _ageInSeconds > 0` treated `ageInSeconds=0` as equivalent to absent — no staleness filter was applied. Maglev deliberately deviates from this: supplying `ageInSeconds=0` now applies a strict cutoff at the reference time, excluding any vehicle whose last update timestamp is before that instant. Only vehicles timestamped at or after the reference time are retained.
@@ -171,6 +175,8 @@ None.
 ---
 
 ## Response Structure
+
+Maglev stop references follow [[Stop-Records]], including code fallback and full parent records; see [Implementation Decisions](#implementation-decisions). Vehicle selection remains endpoint-specific.
 
 ### Envelope
 

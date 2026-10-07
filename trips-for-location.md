@@ -116,6 +116,10 @@ At [`TripStatusBeanServiceImpl.java#L424`](https://github.com/OneBusAway/onebusa
 
 ## Implementation Decisions
 
+**Standardized stop records (SD-STOP-01 / SD-STOP-02).**
+
+Schedule, status, and parent-stop references follow [[Stop-Records]], including raw-entity-ID fallback for missing/empty codes and full parent-station references when references are enabled. Empty-code fallback matches Java; preserving non-empty codes verbatim instead of trimming and returning full parent records are deliberate shared deviations. See the shared page for citations, rationale, and client impact. This is the intended contract, not implementation coverage. Agency namespaces and trip selection remain governed by the endpoint-specific decisions below.
+
 **Bounding-box clamping is fixed, not replicated (deviates from legacy).**
 
 The legacy implementation has two documented defects (see [Suspected Defects](#suspected-defects)): a `radius` over 20,000 m collapses the search area to a zero-size box instead of clamping to the 20 km maximum, and `latSpan`/`lonSpan` over the equivalent maximum are computed but silently not applied. Maglev intentionally corrects both in `BoundsFromParams` (`internal/gtfs/location_params.go`): when clamping is requested, a radius exceeding `MaxSearchRadiusInMeters` (20,000 m) is clamped to that maximum before computing the circle. For span-based requests, `latSpan`/`lonSpan` are clamped to the degree extents of that same 20,000 m circle at the request's latitude, derived via great-circle math rather than a fixed degree constant — at most latitudes this works out to roughly 0.3–0.4° of latitude, with the longitude equivalent scaling by `1/cos(latitude)` and widening toward the poles. Clients should expect results consistent with a 20 km cap, not the legacy zero-result or unclamped-span behaviour.
@@ -225,6 +229,8 @@ Boolean flags retain their listed defaults only when omitted. Supplied empty val
 **`version`** — Must be 2 (or omitted). Any other value triggers an HTTP 500 error response.
 
 ## Response Structure
+
+Maglev stop references follow [[Stop-Records]], including code fallback and full parent records; see [Implementation Decisions](#implementation-decisions).
 
 ### Envelope
 

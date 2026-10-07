@@ -131,6 +131,10 @@ This does not affect REST API serialisation (the `predictedDepartureTime` field 
 
 ## Implementation Decisions
 
+**Standardized stop records (SD-STOP-01 / SD-STOP-02).**
+
+Queried-stop, nearby-stop, status-stop, and parent references follow [[Stop-Records]], including raw-entity-ID fallback for missing/empty codes and full parent-station references when references are enabled. Empty-code fallback matches Java; preserving non-empty codes verbatim instead of trimming and returning full parent records are deliberate shared deviations. See the shared page for citations, rationale, and client impact. This is the intended contract, not implementation coverage.
+
 **Situation IDs use idempotent agency-prefixing, not Java's unconditional prefixing.**
 
 In Java, `GtfsRealtimeSource.handleAlerts` prefixes every alert ID unconditionally by calling `createId(entity.getId())`, which always returns `new AgencyAndId(_agencyIds.get(0), id)` without inspecting the raw ID first. [Source: [`GtfsRealtimeSource.java#L1064-L1065`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/realtime/gtfs_realtime/GtfsRealtimeSource.java#L1064-L1065), [`#L1176-L1177`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/realtime/gtfs_realtime/GtfsRealtimeSource.java#L1176-L1177)]
@@ -237,6 +241,8 @@ None. All behaviours were determinable from the source code and confirmed agains
 ---
 
 ## Response Structure
+
+Maglev stop references follow [[Stop-Records]], including code fallback and full parent records; see [Implementation Decisions](#implementation-decisions). Arrival-window and nearby-stop selection remain endpoint-specific.
 
 ### Envelope
 

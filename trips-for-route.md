@@ -102,6 +102,10 @@ Lines 270 and 276 of `TripStatusBeanServiceImpl` call `bean.setLastKnownLocation
 
 ## Implementation Decisions
 
+**Standardized stop records (SD-STOP-01 / SD-STOP-02).**
+
+Schedule, status, and parent-stop references follow [[Stop-Records]], including raw-entity-ID fallback for missing/empty codes and full parent-station references when references are enabled. Empty-code fallback matches Java; preserving non-empty codes verbatim instead of trimming and returning full parent records are deliberate shared deviations. See the shared page for citations, rationale, and client impact. This is the intended contract, not implementation coverage. Agency namespaces and trip selection remain governed by the endpoint-specific decisions below.
+
 **`maxCount` is not implemented for `trips-for-route` — no validation, no enforcement (see DC-5b).**
 Unlike the endpoints that do support it (`stops-for-location`, `routes-for-location`, `route-search`, `search-stops`), Maglev does not process `maxCount` here at all: any value, including non-numeric input, is silently accepted and has no effect. This is a deliberate decision, not an oversight, and it goes further than replicating the Suspected Defect above — Java at least validates the parameter's numeric format (rejecting non-numeric values with `400`); Maglev does not even do that.
 
@@ -245,6 +249,8 @@ Boolean flags retain their listed defaults only when omitted. Supplied empty val
 ---
 
 ## Response Structure
+
+Maglev stop references follow [[Stop-Records]], including code fallback and full parent records; see [Implementation Decisions](#implementation-decisions).
 
 ### Envelope
 

@@ -126,6 +126,10 @@ The private field is named `TripId` (capital T). Jackson derives the JSON proper
 
 ## Implementation Decisions
 
+**Standardized stop records (SD-STOP-01 / SD-STOP-02).**
+
+All stop references follow [[Stop-Records]], including raw-entity-ID fallback for missing/empty codes and full parent-station references when references are enabled. Empty-code fallback matches Java; preserving non-empty codes verbatim instead of trimming and returning full parent records are deliberate shared deviations. See the shared page for citations, rationale, and client impact. This is the intended contract, not implementation coverage.
+
 **Extension 4a — validation-error body wraps field errors in OBA response envelope**
 
 The legacy Java implementation returns a bare Struts body `{"fieldErrors":{"date":[...]}}` with no OBA envelope fields. Maglev returns the standard OBA response envelope with field errors nested under `data`, matching the format used by `validationErrorResponse` across all other endpoints. This is a deliberate deviation from the legacy body format to maintain a consistent response structure across all Maglev error responses (see DC-4a).
@@ -201,6 +205,8 @@ None.
 **`includeReferences`** — Controls whether the response envelope includes a references block. In legacy Java `schedule-for-route` assembles references unconditionally in the response-construction layer, so this parameter has no observable effect on the output. Maglev follows the endpoint-specific reference behavior described above, but does not include ambient situation references; see [Implementation Decisions](#implementation-decisions) and [[Situation-References]].
 
 ## Response Structure
+
+Maglev stop references follow [[Stop-Records]], including code fallback and full parent records; see [Implementation Decisions](#implementation-decisions). Route schedule selection and ordering remain endpoint-specific.
 
 ### Envelope
 

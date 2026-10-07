@@ -108,6 +108,10 @@ The `@RequiredFieldValidator` annotation on `TripForVehicleAction.setId` is dead
 
 ## Implementation Decisions
 
+**Standardized stop records (SD-STOP-01 / SD-STOP-02).**
+
+Schedule, status, and parent-stop references follow [[Stop-Records]], including raw-entity-ID fallback for missing/empty codes and full parent-station references when references are enabled. Empty-code fallback matches Java; preserving non-empty codes verbatim instead of trimming and returning full parent records are deliberate shared deviations. See the shared page for citations, rationale, and client impact. This is the intended contract, not implementation coverage.
+
 **`lastUpdateTime` and `lastLocationUpdateTime` emit `0` rather than being absent when no real-time update has been received.**
 
 The legacy Java implementation omitted `status.lastUpdateTime` and `status.lastLocationUpdateTime` from the response when no real-time data had been received for the vehicle. Maglev emits `0` for both fields in that case.
@@ -218,6 +222,8 @@ Boolean flags retain their listed defaults only when omitted. Supplied empty val
 **`version`** — Must be `2`. Any other value results in a 500 response.
 
 ## Response Structure
+
+Maglev stop references follow [[Stop-Records]], including code fallback and full parent records; see [Implementation Decisions](#implementation-decisions). Vehicle/trip selection and schedule/status flags remain endpoint-specific.
 
 ### Envelope
 

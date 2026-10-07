@@ -140,6 +140,10 @@ When `routeType` is not specified, the raw geospatial candidate IDs are shuffled
 
 ## Implementation Decisions
 
+**Standardized stop records (SD-STOP-01 / SD-STOP-02).**
+
+All returned stops, including parent references, follow [[Stop-Records]]. Missing or empty codes fall back to the raw entity ID, matching Java; non-empty codes are preserved verbatim rather than trimmed. Parent references are full stop records rather than Java's reduced copies. See the shared page for rationale, client impact, and the precise deviations. These are intended semantics, independent of implementation coverage.
+
 **Stop-code (`query`) truncation is deterministic, nearest-first, rather than legacy's random shuffle (deviates from legacy).**
 
 Legacy shuffles the in-bounds candidate list before truncating to `maxCount` in the stop-code search path too, not just the geospatial path. `StopsForLocationAction` sets query type `BOUNDS_OR_CLOSEST` whenever `query` is supplied ([`StopsForLocationAction.java#L150–L152`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-api-webapp/src/main/java/org/onebusaway/api/actions/api/where/StopsForLocationAction.java#L150)), and `StopsBeanServiceImpl.getStopsByBoundsAndQuery` only takes the distance-sorted, deterministic-truncation branch when the query type is `ORDERED_BY_CLOSEST` — that type is reserved for the `routeType` path, not this one. For `BOUNDS_OR_CLOSEST` it falls through to `BeanServiceSupport.checkLimitExceeded`, the same `Collections.shuffle`-before-truncate helper used by the geospatial path (see MSS step 6, third bullet, and [`StopsBeanServiceImpl.java#L213–L225`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/beans/StopsBeanServiceImpl.java#L213)).
@@ -381,7 +385,7 @@ None. All observable behaviours were resolved through static source analysis and
 
 **`data.list[].name`** — Human-readable stop name, e.g. `"Stevens Way & BENTON LANE"`.
 
-**`data.list[].code`** — Passenger-facing stop code, e.g. `"75403"`. Corresponds to the value in the feed's `stop_code` field, or falls back to the raw stop entity ID if no code is defined. May be an empty string if absent.
+**`data.list[].code`** — Passenger-facing stop code, e.g. `"75403"`. Corresponds to the value in the feed's `stop_code` field, or falls back to the raw stop entity ID if no code is defined. Maglev applies this rule uniformly to all stop records; a missing code does not produce an empty string for a valid stop ID. See [[Stop-Records]] and [Implementation Decisions](#implementation-decisions).
 
 **`data.list[].direction`** — Compass direction indicating which way a vehicle is travelling when serving this stop (e.g. `"N"`, `"SE"`). Taken from the feed when defined; otherwise inferred from shape geometry, or empty string if neither is available. See [[Stop-Direction-Calculation]] for the inference algorithm.
 

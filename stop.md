@@ -88,6 +88,10 @@ When an exception is caught, `ExceptionInterceptor.getExceptionAsResponseBean` (
 
 ## Implementation Decisions
 
+**Standardized stop records (SD-STOP-01 / SD-STOP-02).**
+
+Primary and parent-reference stop records follow [[Stop-Records]]: absent/empty codes fall back to the raw entity ID, non-empty codes are preserved verbatim rather than Java-trimmed, and parent references are full records including their own route lists. See the shared page for Java citations, rationale, and client impact. This specifies intended behavior, not implementation coverage.
+
 **Unknown stop ID returns HTTP 404 and malformed ID returns HTTP 400 (deviates from legacy).**
 
 The legacy implementation returns HTTP 200 with a null body for both stop-not-found and malformed ID conditions (see [Suspected Defects](#suspected-defects)). Maglev intentionally corrects this: an unknown stop ID returns HTTP 404 with a standard error envelope, and a malformed ID (no underscore) returns HTTP 400, consistent with the treatment of other unknown and invalid entity IDs across the API.
@@ -140,6 +144,8 @@ Maglev's `stops` table has no `agency_id` column; agency ownership of a stop is 
 **`includeReferences`** — When `false`, the references block is present but all arrays are empty. Defaults to `true`.
 
 ## Response Structure
+
+Maglev stop entries and references follow [[Stop-Records]], including code fallback and full parent records. See [Implementation Decisions](#implementation-decisions) for differences from Java.
 
 ### Envelope
 

@@ -94,6 +94,10 @@ At [BeanFactoryV2.java line 1130](https://github.com/OneBusAway/onebusaway-appli
 
 ## Implementation Decisions
 
+**Standardized stop records (SD-STOP-01 / SD-STOP-02).**
+
+The queried stop and any parent references follow [[Stop-Records]], including raw-entity-ID fallback for missing/empty codes and full parent-station references when references are enabled. Empty-code fallback matches Java; preserving non-empty codes verbatim instead of trimming and returning full parent records are deliberate shared deviations. See the shared page for citations, rationale, and client impact. This is intended behavior, independent of implementation coverage.
+
 **Unknown stop ID returns HTTP 404 (deviates from legacy).**
 
 The legacy implementation returns HTTP 200 with a null body when the stop ID cannot be resolved (see [Suspected Defects](#suspected-defects)). Maglev intentionally corrects this: an unknown or unresolvable stop ID returns HTTP 404 with a standard error envelope, consistent with the treatment of other unknown entity IDs across the API.
@@ -161,6 +165,8 @@ None. All behaviour was determined by static analysis of the full call chain and
 ---
 
 ## Response Structure
+
+Maglev stop references follow [[Stop-Records]], including code fallback and full parent records; see [Implementation Decisions](#implementation-decisions). Schedule grouping and date-dependent selection are unchanged by this shared rule.
 
 ### Envelope
 

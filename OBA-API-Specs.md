@@ -2,7 +2,7 @@
 
 Cockburn-style use case specs generated from the live Java implementation.
 Each page covers accepted parameters, response structure, error conditions,
-and suspected defects.
+and suspected defects. Maglev Implementation Decisions and shared response rules define intended Maglev behavior, not current implementation coverage.
 
 For the authoritative Maglev 1.0 endpoint list, see [[Maglev-1.0-Endpoint-Scope]].
 
@@ -83,5 +83,6 @@ Behavior shared across multiple endpoint pages, documented once and linked from 
 | Topic | Page |
 |-------|------|
 | Boolean query flags: omitted defaults, empty values, and strict validation | [[Boolean-Query-Parameters]] |
+| Standardized stop records, stop-code fallback, and full parent-station references | [[Stop-Records]] |
 | Stop `direction` field inference from shape geometry | [[Stop-Direction-Calculation]] |
 | Service-alert situation IDs and `references.situations` inclusion | [[Situation-References]] |

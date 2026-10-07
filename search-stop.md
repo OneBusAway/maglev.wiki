@@ -116,6 +116,10 @@ The call to `_service.getStopSuggestions(null, _input, maxCount)` hardcodes `nul
 
 ## Implementation Decisions
 
+**Standardized stop records (SD-STOP-01 / SD-STOP-02).**
+
+Stop results and parent references follow [[Stop-Records]]: absent/empty codes fall back to the raw entity ID, non-empty codes are preserved verbatim rather than Java-trimmed, and parent references are full records including their own route lists. See the shared page for Java citations, rationale, and client impact. Search matching and agency-resolution decisions below remain endpoint-specific.
+
 **`includeReferences=false` returns the stop list without a references block, rather than reproducing the legacy NullPointerException (deviates from legacy).**
 
 The legacy implementation throws a NullPointerException when `includeReferences=false` is passed, serialising the response as the JSON literal `null` with HTTP 200 (see [Suspected Defects](#suspected-defects)). Maglev intentionally corrects this: passing `includeReferences=false` returns the standard envelope with `data.list` populated as usual and `data.references` present but with all arrays (`agencies`, `routes`, `situations`, `stops`) empty, consistent with how `includeReferences=false` behaves on other Maglev endpoints.
@@ -258,6 +262,8 @@ None.
 ---
 
 ## Response Structure
+
+Maglev stop objects follow [[Stop-Records]] in both results and references; see [Implementation Decisions](#implementation-decisions). Display-code fallback does not change the name-search rules.
 
 ### Envelope
 

@@ -90,6 +90,12 @@ When a caller supplies a route ID that contains no underscore (e.g., `stops-for-
 
 When `includePolylines` is `false`, the factory sets `group.setPolylines(null)` on the `StopGroupBean` instances it received from the service layer. ([`BeanFactoryV2.java` lines 1183–1186](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-api-core/src/main/java/org/onebusaway/api/model/transit/BeanFactoryV2.java#L1183-L1186)) These objects are shared with the `StopsForRouteBean` that was returned from the cache. In the current deployment the cache serialises values on write and deserialises on read (EhCache with `isValueSerializable = true`), so each call operates on a fresh copy and the mutation is contained. If the cache were replaced with a reference-based store, any request with `includePolylines=false` would permanently null out the cached group polylines for the remainder of the cache entry's lifetime, causing subsequent requests with `includePolylines=true` to silently return empty group polylines.
 
+## Implementation Decisions
+
+**Standardized stop records (SD-STOP-01 / SD-STOP-02).**
+
+All stop references follow [[Stop-Records]], including raw-entity-ID fallback for missing/empty codes and full parent-station references when references are enabled. Empty-code fallback matches Java; preserving non-empty codes verbatim instead of trimming and returning full parent records are deliberate shared deviations. See the shared page for citations, rationale, and client impact. This is intended behavior, regardless of which handlers implement it.
+
 ## Request Parameters
 
 `includePolylines` and `includeReferences` default to true only when omitted. Supplied empty values (`?flag=` or bare `?flag`) mean false in Java and in Maglev PR #1511. Empty `includePolylines` suppresses both entry-level and direction-group geometry; empty `includeReferences` suppresses reference contents. See [[Boolean-Query-Parameters]] for binding rules and Maglev's strict-validation decision.
@@ -130,6 +136,8 @@ When `includePolylines` is `false`, the factory sets `group.setPolylines(null)` 
 **`includeReferences`** — Standard parameter present on all endpoints. When `false`, the `data.references` block is present but empty.
 
 ## Response Structure
+
+Maglev stop references follow [[Stop-Records]]; see [Implementation Decisions](#implementation-decisions). Route stop selection, grouping, and ordering remain endpoint-specific.
 
 ### Envelope
 

@@ -95,7 +95,11 @@ Decisions made for the Maglev implementation that intentionally deviate from the
 
 The legacy implementation returns HTTP 200 with a null body when the supplied agency ID is not recognised (see [Suspected Defects](#suspected-defects)). Maglev intentionally corrects this: an unknown agency ID returns HTTP 404 with a standard error envelope, consistent with the treatment of other unknown entity IDs across the API.
 
-**Parent station records in `references.stops` are full stop records (deviates from legacy).**
+**Standardized stop records (SD-STOP-01 / SD-STOP-02).**
+
+Stop lists and parent references follow [[Stop-Records]]. Missing/empty codes fall back to the raw entity ID as in Java; non-empty codes are preserved verbatim rather than trimmed. The full-parent-record decision below is part of that shared intended contract, not an endpoint-specific exception. See the shared page for rationale and client impact.
+
+**Parent station records in `references.stops` are full stop records (deviates from legacy; SD-STOP-01).**
 
 The legacy implementation adds a minimal record for each parent station to `data.references.stops` (see Extension 3a). Maglev expands this to a full stop record with the same structure as entries in `data.list`, including `routeIds` and `staticRouteIds` fetched from the database. This is consistent with how other endpoint specs define stop records in `references.stops`: the `stop` spec states the parent record "follows the same structure as `data.entry`, with all fields populated from the database", and the `arrivals-and-departures-for-stop` spec specifies "full stop objects" throughout.
 
@@ -164,6 +168,8 @@ None.
 ---
 
 ## Response Structure
+
+Maglev stop objects follow [[Stop-Records]] in both lists and references; see [Implementation Decisions](#implementation-decisions). ID-only responses are unaffected.
 
 ### stops-for-agency
 
@@ -245,7 +251,7 @@ None.
 
 **`data.references.agencies`** — Agency records for each agency whose routes appear in the stop list.
 **`data.references.routes`** — Full route records for every route ID appearing in any stop's `routeIds` or `staticRouteIds`.
-**`data.references.stops`** — Minimal stop records for parent stations referenced by stops in `data.list`. Non-empty only when at least one stop has a parent station.
+**`data.references.stops`** — In Java, minimal stop records for parent stations referenced by stops in `data.list`. Maglev returns full records under [[Stop-Records]]; see [Implementation Decisions](#implementation-decisions). Non-empty only when at least one stop has a parent station.
 
 ---
 
