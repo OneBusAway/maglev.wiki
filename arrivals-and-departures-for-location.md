@@ -243,6 +243,12 @@ The filter checks the source stop instead of each candidate neighbour. This endp
 [`StopWithArrivalsAndDeparturesBeanServiceImpl.java#L260`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/beans/StopWithArrivalsAndDeparturesBeanServiceImpl.java#L260)
 The equality check on two boxed distance values compares object identity, not numeric value. Equal distances still fall through to the numeric comparison, so the result is correct.
 
+## Implementation Decisions
+
+**Malformed and out-of-range parameters return HTTP 400 (deviates from legacy).**
+
+Java accepts these values and returns HTTP 200: it ignores a `time` it cannot parse and runs at the current time, ignores non-integer `routeType` entries, returns empty lists for `maxCount=0` and a `null` body for a negative `maxCount`, accepts a negative `minutesBefore`/`minutesAfter`, accepts a `lat` outside ±90 or a `lon` outside ±180 (the search finds nothing), and treats a non-boolean `emptyReturnsNotFound` as `false`. Maglev rejects each of these with HTTP 400 and a `data.fieldErrors` entry for the parameter: `time` ("must be a valid Unix timestamp in milliseconds"), `routeType` ("must be a comma-delimited list of integers"), `maxCount` ("must be greater than zero"), `minutesBefore`/`minutesAfter`, `lat`/`lon` ("latitude must be between -90 and 90", "longitude must be between -180 and 180") and `emptyReturnsNotFound`. Introduced in [#1408](https://github.com/OneBusAway/maglev/pull/1408).
+
 ## Open Questions
 
 - **Server-configured filters and flags.** The system-level stop and arrival filters, the per-agency setting to hide schedule-only data, the per-agency rule for suppressing arrivals the vehicle has already passed, and the primary route-sort agency all come from deployment configuration. The test deployment configures none of them, so their effect on real deployments cannot be observed here.
