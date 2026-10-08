@@ -1,5 +1,3 @@
-# metrics
-
 ## Goal in Context
 
 Report, per agency, how many blocks are active right now and how healthy the GTFS-RT feeds covering that agency are: how many records the last poll produced, how many trip and stop IDs resolved against the static schedule, and how long ago the feed last updated. Monitoring tools such as the OBA watchdog scrape this endpoint to alert on dead feeds and on static/real-time mismatches.
