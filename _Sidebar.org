@@ -6,7 +6,6 @@
 * Feature Specs
 - [[Multi-Agency-Static-Feeds-Stop-Consolidation][Multi-Agency Static Feeds and Stop Consolidation]]
 - [[PostgreSQL-Support][PostgreSQL Support]]
-- [[Metrics‐Endpoint][Metrics Endpoint (metrics.json)]]
 
 * OBA API Specs
 - [[OBA-API-Specs][API Spec Index]]
@@ -44,6 +43,7 @@
 ** Utilities
 - [[config][Config]]
 - [[current-time][Current Time]]
+- [[metrics][Metrics]]
 - [[shape][Shape]]
 ** On-Demand
 - [[GTFS-Flex Support][GTFS-Flex Support]]

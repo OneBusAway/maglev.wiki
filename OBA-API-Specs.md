@@ -70,6 +70,7 @@ For the authoritative Maglev 1.0 endpoint list, see [[Maglev-1.0-Endpoint-Scope]
 |----------|------|
 | `GET /api/where/config.json` | [[config]] |
 | `GET /api/where/current-time.json` | [[current-time]] |
+| `GET /api/where/metrics.json` | [[metrics]] |
 | `GET /api/where/shape/{id}.json` | [[shape]] |
 
 ## On-Demand/GTFS-Flex
