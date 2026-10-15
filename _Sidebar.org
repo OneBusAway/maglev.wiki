@@ -2,6 +2,7 @@
 - [[Architecture-Decision-Records-(ADRs)][Architecture Decision Records Index]]
 - [[/OneBusAway/maglev/wiki/ADR%E2%80%900001:-Adopt-Architecture-Decision-Records][ADR-0001: Adopt Architecture Decision Records]]
 - [[/OneBusAway/maglev/wiki/ADR%E2%80%900002:-Configuration-by-Environment-Variables][ADR-0002: Configuration by Environment Variables]]
+- [[/OneBusAway/maglev/wiki/ADR%E2%80%900003:-Regional-Service-Alerts-Feed][ADR-0003: Regional Service Alerts Feed]]
 
 * Feature Specs
 - [[Multi-Agency-Static-Feeds-Stop-Consolidation][Multi-Agency Static Feeds and Stop Consolidation]]
