@@ -73,6 +73,12 @@ For the authoritative Maglev 1.0 endpoint list, see [[Maglev-1.0-Endpoint-Scope]
 | `GET /api/where/metrics.json` | [[metrics]] |
 | `GET /api/where/shape/{id}.json` | [[shape]] |
 
+## GTFS Realtime (protobuf)
+
+| Endpoint | Page |
+|----------|------|
+| `GET /api/gtfs_realtime/alerts-for-agency/{id}.pb` | [[alerts-for-agency]] |
+
 ## On-Demand/GTFS-Flex
 
 General Spec: [GTFS-Flex Support](/OneBusAway/maglev/wiki/GTFS-Flex%20Support)
