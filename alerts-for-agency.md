@@ -8,7 +8,7 @@ A rider's client application retrieves every service alert currently held for on
 
 GTFS Realtime protobuf API — `GET /api/gtfs_realtime/alerts-for-agency/{id}.pb`
 
-This endpoint is in scope for Maglev 1.0 ([[Maglev-1.0-Endpoint-Scope]]). It is not part of the OBA REST JSON API and is not described in the OpenAPI spec.
+This endpoint is in scope for Maglev 1.0 ([[Maglev-1.0-Endpoint-Scope]]). It is not part of the OBA REST JSON API and is not described in the OpenAPI spec. Its siblings are [[vehicle-positions-for-agency]] and [[trip-updates-for-agency]].
 
 ## Level
 

@@ -78,6 +78,8 @@ For the authoritative Maglev 1.0 endpoint list, see [[Maglev-1.0-Endpoint-Scope]
 | Endpoint | Page |
 |----------|------|
 | `GET /api/gtfs_realtime/alerts-for-agency/{id}.pb` | [[alerts-for-agency]] |
+| `GET /api/gtfs_realtime/trip-updates-for-agency/{id}.pb` | [[trip-updates-for-agency]] |
+| `GET /api/gtfs_realtime/vehicle-positions-for-agency/{id}.pb` | [[vehicle-positions-for-agency]] |
 
 ## On-Demand/GTFS-Flex
 
