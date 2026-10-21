@@ -122,7 +122,7 @@ The comment says "< 60'"; the code compares against 600 s. The location check at
 
 ## Implementation Decisions
 
-None of the decisions below is implemented yet. Maglev has no `/api/gtfs_realtime/` routes today (`internal/restapi/routes.go`). They define the intended contract.
+Implemented in PRs #1636 (agency attribution at ingestion) and #1637 (the `/api/gtfs_realtime/vehicle-positions-for-agency/{id}.pb` route).
 
 **Maglev republishes the ingested vehicle positions. It does not rebuild them from derived state.**
 
