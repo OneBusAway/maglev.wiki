@@ -96,6 +96,10 @@ When `includePolylines` is `false`, the factory sets `group.setPolylines(null)` 
 
 All stop references follow [[Stop-Records]], including raw-entity-ID fallback for missing/empty codes and full parent-station references when references are enabled. Empty-code fallback matches Java; preserving non-empty codes verbatim instead of trimming and returning full parent records are deliberate shared deviations. See the shared page for citations, rationale, and client impact. This is intended behavior, regardless of which handlers implement it.
 
+**Maglev filters by a `time` parameter instead of `date`, and rejects malformed values with HTTP 400 (deviates from legacy).**
+
+Java's `StopsForRouteAction` reads `date` (through `DateConverter`) and ignores `time`, so `time=-5` or `time=abc` returns 200 with the unfiltered stop list. Maglev follows the OpenAPI spec, which defines `time`. When `time` is present, Maglev parses it with `ParseTimeParameter` (unsigned Unix ms, `yyyy-MM-dd_HH-mm-ss`, or `yyyy-MM-dd`) and filters to the services active on that date. Malformed or signed values (`-5`, `-0`, `+5`, `abc`) return 400 with `fieldErrors.time = ["Invalid field value for field \"time\"."]`. Signed epochs return 400 since PR #1643. Whether Maglev should also accept Java's `date` is an open question.
+
 ## Request Parameters
 
 `includePolylines` and `includeReferences` default to true only when omitted. Supplied empty values (`?flag=` or bare `?flag`) mean false in Java and in Maglev PR #1511. Empty `includePolylines` suppresses both entry-level and direction-group geometry; empty `includeReferences` suppresses reference contents. See [[Boolean-Query-Parameters]] for binding rules and Maglev's strict-validation decision.

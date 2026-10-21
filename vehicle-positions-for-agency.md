@@ -159,7 +159,7 @@ The entity `id` is the vehicle's `vehicle.id`. Vehicles without one are omitted,
 
 **`header.timestamp` is the data's time, not the request time.**
 
-This deviates from Java (step 3). `header.timestamp` is the newest source-feed header timestamp among the feeds that contributed an entity to this agency's feed. Where a source feed has no header timestamp, its fetch time is used. When no feed contributed, the snapshot's build time is used. The serialized bytes and their ETag are built on the first request for an agency after each snapshot rebuild, and reused until the next one. A rebuild triggered by an unrelated feed leaves the agency's bytes, and so its ETag, unchanged. `time`, if supplied, is validated and otherwise ignored.
+This deviates from Java (step 3). `header.timestamp` is the newest source-feed header timestamp among the feeds that contributed an entity to this agency's feed. Where a source feed has no header timestamp, its fetch time is used. When no feed contributed, the snapshot's build time is used. The vehicle list is built at each snapshot rebuild and encoded per request, so every request within one snapshot gets identical bytes and ETag. For an agency with fresh vehicles, a rebuild triggered by an unrelated feed leaves its bytes and ETag unchanged. An agency with no fresh vehicles gets the build time, so its header keeps advancing and its ETag changes on each rebuild. `time`, if supplied, is validated and otherwise ignored.
 
 **Caching headers.**
 
@@ -168,6 +168,18 @@ As [[alerts-for-agency]] § Implementation Decisions: `Content-Type: application
 **Not implemented: `.pbtext`, `routeFilterId` and `removeAgencyIds=false`.**
 
 None has a known caller. Maglev does not validate unknown query parameters, so a request that supplies `routeFilterId` receives the unfiltered feed, and one that supplies `removeAgencyIds=false` receives unprefixed IDs.
+
+**`time` is validated more strictly than in Java (deviates from legacy).**
+
+Java converts `time` with `DateTimeConverter`: digits only, or a lenient `SimpleDateFormat("yyyy-MM-dd_HH-mm-ss")` that accepts out-of-range fields (`2026-13-45_99-99-99`) and trailing text. Maglev accepts non-negative epoch milliseconds or an exact `yyyy-MM-dd_HH-mm-ss`. Anything else returns 400 with `time must be epoch milliseconds or yyyy-MM-dd_HH-mm-ss`. The value is otherwise ignored. Introduced in PR #1637.
+
+**Malformed agency IDs return HTTP 400 (deviates from legacy).**
+
+Java returns a header-only feed with 200 for any ID, such as `%3Cx%3E.pb`. Maglev runs `utils.ValidateID` first and returns 400 for IDs it rejects. An empty ID (`/.pb`) returns 400 in Maglev and 404 in Java. Introduced in PR #1637.
+
+**Paths without `.pb` return HTTP 404 (deviates from legacy).**
+
+Java returns 200 with an empty body for `/vehicle-positions-for-agency/40`. Maglev returns 404 for any suffix other than `.pb`. Introduced in PR #1637.
 
 ## Open Questions
 
