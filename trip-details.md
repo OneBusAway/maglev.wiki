@@ -39,7 +39,7 @@ Rider (accessing the system via a client application).
 - The response contains `data.entry.tripId` matching the requested trip ID in combined `{agencyId}_{entityId}` form.
 - The response contains `data.entry.serviceDate` identifying the service date for which the trip details were resolved, as Unix milliseconds.
 - If `includeSchedule` is true, `data.entry.schedule` contains the complete ordered sequence of stop times for the trip.
-- If `includeStatus` is true and the system has a current tracking record for the trip's block, `data.entry.status` contains the vehicle's real-time or schedule-derived position.
+- If `includeStatus` is true and the schedule places the trip's block somewhere at the query time, `data.entry.status` contains the vehicle's real-time position or, with no tracking record, its schedule-derived position.
 - `data.references` contains full objects for every ID referenced in the entry (agencies, routes, trips, stops, situations) unless the caller suppressed references via `includeReferences=false`.
 
 ## Trigger
@@ -66,7 +66,7 @@ Client sends a GET request to `/api/where/trip-details/{id}.json` with a valid A
 
    d. If `includeSchedule` is true, populates `schedule` with the trip's timezone, the complete ordered list of stop times (each with arrival and departure times expressed as seconds since midnight of the service date, the combined stop ID, the distance from the start of the trip in metres, and, when available, historical occupancy and a stop-level headsign override), and the combined IDs of the preceding and following trips in the block (if any). All stops referenced in the schedule are added to the references block.
 
-   e. If `includeStatus` is true and the system has a current tracking record for the block, populates `status` with:
+   e. If `includeStatus` is true and the schedule places the block somewhere at the query time, populates `status` with the following. A tracking record is not required: without one, the position comes from the schedule and `predicted` is `false`. [Source: [`AbstractBlockLocationServiceImpl.java#L260–L279`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/realtime/AbstractBlockLocationServiceImpl.java#L260-L279)]
       - `activeTripId`: the trip the vehicle is actively serving at the query time (may differ from the requested trip if the vehicle has begun a subsequent interlining trip on the same block)
       - `blockTripSequence`: the zero-based index of the active trip within the block
       - `serviceDate`: same value as the entry-level service date, in Unix milliseconds
@@ -113,8 +113,8 @@ The system returns HTTP 404 (`resource not found`).
 **3a. The agency that owns this trip has schedule suppression enabled in the server configuration, and no vehicle is currently assigned to the trip.**
 The system treats the trip as unavailable and returns HTTP 404. This behaviour is a per-agency server-side configuration; callers cannot influence it from the request.
 
-**4e. `includeStatus` is false, or the block has no current tracking record (the trip has not yet started, has already completed, or no location data has ever been received).**
-The `status` key is absent from the entry entirely.
+**4e. `includeStatus` is false, or the schedule places the block nowhere at the query time (before its first or after its last scheduled stop time).**
+The `status` key is absent from the entry entirely. A missing tracking record alone does not cause this: Java falls back to the scheduled block location and omits the status only when that is null. [Source: [`AbstractBlockLocationServiceImpl.java#L260–L279`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/realtime/AbstractBlockLocationServiceImpl.java#L260-L279)] Maglev applies this with the trip's own scheduled span; see [Implementation Decisions](#implementation-decisions).
 
 **4d. `includeSchedule` is false.**
 The `schedule` key is absent from the entry entirely. Schedule-derived references are not added from that path: the schedule's stop-times, previous trip, and next trip are omitted along with the schedule block. Status-derived references still apply when `includeStatus` is true and a status block is present, so `status.activeTripId`, `status.closestStop`, and `status.nextStop` may still have corresponding entries in `references.trips` and `references.stops` even when `includeSchedule=false`; see step 4e.
@@ -155,6 +155,10 @@ At [`TripStopTimesBeanServiceImpl.java:109–113`](https://github.com/OneBusAway
 ---
 
 ## Implementation Decisions
+
+**An untracked trip gets a schedule-derived `status` only during its own scheduled span (narrower than legacy).**
+
+Java builds the status from the block's scheduled location, so an untracked trip has a status whenever its block is running, including while the vehicle is still on an earlier trip of the block (then `activeTripId` names that earlier trip). Maglev builds an untracked status for the requested trip only, so it reports one only between the trip's first and last scheduled stop times, and omits it while an earlier or later trip of the same block is running. Within the trip's span the two agree. An earlier version of this page said the status is absent whenever no tracking record exists; that did not match Java, and it left every trip on a feed without real-time data (for example NJ Transit) with no status.
 
 **Standardized stop records (SD-STOP-01 / SD-STOP-02).**
 
@@ -264,7 +268,7 @@ Boolean flags retain their listed defaults only when omitted. Supplied empty val
 
 **`includeSchedule`** — When `true` (the default), the `schedule` block is included in the entry. Set to `false` to omit all stop time data.
 
-**`includeStatus`** — When `true` (the default), the `status` block is included in the entry when a current tracking record exists. Set to `false` to omit real-time position data.
+**`includeStatus`** — When `true` (the default), the `status` block is included in the entry when the trip has a real-time or schedule-derived position at the query time. Set to `false` to omit it.
 
 **`includeReferences`** — When `true` (the default), the response includes a fully populated `references` object. When `false`, the object is present but all its collections are empty, reducing response size for callers that already have the referenced entities cached.
 
@@ -338,7 +342,7 @@ Maglev stop references follow [[Stop-Records]], including code fallback and full
 
 **`data.entry.schedule`** — The trip's full stop-time sequence. Absent when `includeSchedule=false`.
 
-**`data.entry.status`** — The vehicle's current real-time or schedule-derived status. Absent when `includeStatus=false` or when no tracking record exists for the block.
+**`data.entry.status`** — The vehicle's current real-time or schedule-derived status. Absent when `includeStatus=false`, or when there is no tracking record and the trip is not scheduled to be running at the query time.
 
 **`data.entry.situationIds`** — Combined IDs of service alerts currently applicable to this trip. Full alert records are in `references.situations`. May be an empty array. See [[Situation-References]] for the shared dereferencing and ID-formation rules. The ID prefixing used here deviates from Java in two ways — see [Implementation Decisions](#implementation-decisions).
 
