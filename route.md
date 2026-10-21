@@ -64,6 +64,12 @@ The client sends `GET /api/where/route/{id}.json?key={key}`.
 
 - **`RouteV2Bean`** — [`lines 62–66`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-api-core/src/main/java/org/onebusaway/api/model/transit/RouteV2Bean.java#L62-L66): The public method `getNullSafeShortName()` — which returns `shortName` when non-null, otherwise returns the route `id` — is automatically serialised to JSON as `nullSafeShortName` because the Java JSON serialiser enumerates all public getter methods on the bean. This field was not deliberately added to the API contract; it was intended as an internal display helper. When `shortName` is non-null (as it is in all observed KCM data), the field is always identical to `shortName`.
 
+## Implementation Decisions
+
+**Caching headers (deviates from legacy).**
+
+Legacy sends no `Cache-Control`; Struts adds an unquoted numeric `ETag`. Maglev sends `Cache-Control: public, max-age=300` and an `ETag` equal to the imported static feed's file hash, and answers a matching `If-None-Match` with `304`. The ETag changes whenever static GTFS is reimported. This endpoint reads only static data and leaves `references.situations` empty (#1425), so the feed hash is a valid validator. Introduced in PR #1469.
+
 ## Request Parameters
 
 ```json

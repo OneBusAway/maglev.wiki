@@ -167,6 +167,14 @@ This is not simply an oversight to correct casually: iOS's Swift models decode `
 
 If this is reconsidered in the future, it needs to be coordinated with an iOS-side change to decode `situationIds` as optional (`decodeIfPresent`) first — changing Maglev's output before that lands would break the iOS app.
 
+**`nearbyStopIds` uses exact stop coordinates at the bounding-box edges (deviates from legacy).**
+
+Legacy selects nearby stops within 100 m bounds through a float32 spatial index (`NearbyStopsBeanServiceImpl.java#L60-L62`). Maglev tests the edges against exact double coordinates, so a stop within roughly 0.3 m of the boundary can differ. See [[stops-for-location]] § Implementation Decisions. Introduced in PR #1634.
+
+**A trip's live vehicle takes precedence over a retained one (deviates from legacy).**
+
+When two vehicles claim a trip because one has dropped out of its feed but is still retained, Maglev resolves the trip to the live vehicle. See [[trip-details]] § Implementation Decisions. Introduced in PRs #1587 and #1611.
+
 ## Open Questions
 
 None. All behaviours were determinable from the source code and confirmed against the live server.

@@ -200,6 +200,10 @@ Legacy binds these parameters to `double` setters ([`StopsForLocationAction.java
 
 Maglev rejects every non-finite value with HTTP 400 and the same field error legacy uses for the infinite spellings, e.g. `Invalid field value for field "lat".` This follows Maglev's policy of rejecting malformed input rather than reproducing legacy's lenient parsing: a NaN coordinate or radius is never a meaningful request, and a 400 tells the caller so instead of answering a different search from the one asked for. Introduced in [PR #1490](https://github.com/OneBusAway/maglev/pull/1490). The parsing lives in `utils.ParseFloatParam` (`internal/utils/api.go`), which `routes-for-location` and `trips-for-location` share. Applying the policy consistently across endpoints is tracked in [#1499](https://github.com/OneBusAway/maglev/issues/1499).
 
+**Bounding-box edges use exact stop coordinates, not float32 (deviates from legacy).**
+
+Without `query`, legacy indexes each stop's lat/lon after casting to `float` (`WhereGeospatialServiceImpl.java#L70-L73`) and runs an inclusive intersect against the double bounds. Stops within roughly 0.3 m of an edge are therefore included or excluded according to their float32-rounded position. Maglev uses the SQLite RTree only to find candidates, then applies an inclusive check against the original double `stops.lat`/`stops.lon`. Example: Westlake `40_1108` (lat 47.61145, float32 47.6114501953) with `lon=-122.337532&lonSpan=0.001&latSpan=0.0000001`. At `lat=47.61145004` legacy excludes it and Maglev includes it; at `lat=47.61145015` the reverse. The `query` path already uses exact doubles in legacy, so it matches. Introduced in PR #1634.
+
 ## Open Questions
 
 None. All observable behaviours were resolved through static source analysis and live server testing.

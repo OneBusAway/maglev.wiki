@@ -158,6 +158,10 @@ Legacy's primitive `boolean` setters ([`TripForVehicleAction.java#L73–L83`](ht
 
 ---
 
+**A trip's live vehicle takes precedence over a retained one (deviates from legacy).**
+
+When two vehicles claim a trip because one has dropped out of its feed but is still retained, Maglev resolves the trip to the live vehicle. See [[trip-details]] § Implementation Decisions. Introduced in PRs #1587 and #1611.
+
 ## Request Parameters
 
 Boolean flags retain their listed defaults only when omitted. Supplied empty values (`?flag=` or bare `?flag`) mean false in Java and in Maglev PR #1511; malformed non-empty values differ between implementations. See [[Boolean-Query-Parameters]] and [Implementation Decisions](#implementation-decisions).

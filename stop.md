@@ -106,6 +106,10 @@ A stop can be served by routes from multiple agencies (interlining). In that cas
 
 Maglev's `stops` table has no `agency_id` column; agency ownership of a stop is inferred through the route-trip-stop_time join chain. A stop with no routes has no inferable agency. Rather than reject all requests for such stops, Maglev falls back to confirming that the requested agency ID exists in the database. If it does, the stop is returned with an empty `routeIds` list. If the agency does not exist, the endpoint returns HTTP 404. This is a pragmatic concession to the schema limitation; it means orphaned stops are less strictly namespaced than routed stops.
 
+**Only the `.json` response format is served (deviates from legacy).**
+
+Legacy accepts `xhtml`, `xml`, `json`, `csv`, `pb` and `pbtext` extensions on `/api` paths (or none) and drops only the final one, so `stop/1_75403.json.json` looks up `1_75403.json`. Maglev drops one trailing `.json` (PR #1613). Any other suffix, such as `.xml`, stays in the ID and usually produces a 404 where legacy would return XML.
+
 ## Request Parameters
 
 ```json

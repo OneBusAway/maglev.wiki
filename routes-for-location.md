@@ -137,6 +137,14 @@ Practical effect versus legacy: a caller who types Lucene-style special characte
 
 Legacy's `double` setters ([`RoutesForLocationAction.java#L68–L86`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-api-webapp/src/main/java/org/onebusaway/api/actions/api/where/RoutesForLocationAction.java#L68)) accept the literal `NaN` without a field error. Maglev returns HTTP 400 for any non-finite value, through the same `utils.ParseFloatParam` as `stops-for-location`. Introduced in [PR #1490](https://github.com/OneBusAway/maglev/pull/1490).
 
+**Bounding-box edges use exact stop coordinates, not float32 (deviates from legacy).**
+
+Without `query`, legacy finds nearby stops through the same float32 spatial index as [[stops-for-location]] (`RoutesBeanServiceImpl.java#L152-L168`), so a stop within roughly 0.3 m of an edge, and the routes serving it, can be included or excluded differently. Maglev tests the edges against exact double coordinates. See [[stops-for-location]] § Implementation Decisions for the full write-up and an example. Introduced in PR #1634.
+
+**Caching headers (deviates from legacy).**
+
+Legacy sends no `Cache-Control`; Struts adds an unquoted numeric `ETag`. Maglev sends `Cache-Control: public, max-age=300` and an `ETag` equal to the imported static feed's file hash, and answers a matching `If-None-Match` with `304`. The ETag changes whenever static GTFS is reimported. This endpoint reads only static data and leaves `references.situations` empty (#1425), so the feed hash is a valid validator. Introduced in PR #1469.
+
 ## Open Questions
 
 None.

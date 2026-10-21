@@ -206,6 +206,10 @@ This follows Maglev's policy of rejecting malformed input rather than reproducin
 
 ---
 
+**A trip's live vehicle takes precedence over a retained one (deviates from legacy).**
+
+When a vehicle drops out of its GTFS-RT feed, Maglev keeps it for up to 15 minutes. If another vehicle, in the same feed or any other configured feed, reports the trip during that window, Maglev releases the retained vehicle's trip, so the trip resolves to the live vehicle regardless of feed order. The released vehicle stays listed without a trip until it expires. Legacy keeps every vehicle on a block instance with no ranking: both stay attached until the old record ages out, arrivals list the trip once per vehicle, and trip-details takes the first entry (`TripStatusBeanServiceImpl.java#L141-L155`, "Be smarter here?"). Introduced in PR #1587 (same feed) and PR #1611 (across feeds).
+
 ## Open Questions
 
 None. All observable behaviours were resolved through static analysis and live server testing.

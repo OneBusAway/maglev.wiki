@@ -204,6 +204,10 @@ Maglev instead resolves each stop's agency contextually, from its own serving ro
 
 Practical effect versus legacy: a client walking `references.stops` sees what is physically one station appear as multiple distinct-looking entries (e.g. `999_parent_stat_1` and `888_parent_stat_1`), with no signal they're the same place — unlike legacy's single stable identity per station. If this proves too surprising in practice, the fallback is to instead pick one canonical agency per parent station (e.g. lowest agency ID, mirroring the tie-break Maglev already uses for a stop with no route of its own), trading a single stable ID per station for children whose `parent` field may then point at an ID prefixed by a different agency than their own.
 
+**Caching headers (deviates from legacy).**
+
+Legacy sends no `Cache-Control`; Struts adds an unquoted numeric `ETag`. Maglev sends `Cache-Control: public, max-age=300` and an `ETag` equal to the imported static feed's file hash, and answers a matching `If-None-Match` with `304`. The ETag changes whenever static GTFS is reimported. This endpoint reads only static data and leaves `references.situations` empty (#1425), so the feed hash is a valid validator. Introduced in PR #1469.
+
 ## Open Questions
 
 None.

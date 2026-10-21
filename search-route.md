@@ -120,6 +120,10 @@ Practical effect versus legacy: callers that used to receive HTTP 404 with the s
 
 ---
 
+**Caching headers (deviates from legacy).**
+
+Legacy sends no `Cache-Control`; Struts adds an unquoted numeric `ETag`. Maglev sends `Cache-Control: public, max-age=300` and an `ETag` equal to the imported static feed's file hash, and answers a matching `If-None-Match` with `304`. The ETag changes whenever static GTFS is reimported. This endpoint reads only static data and leaves `references.situations` empty (#1425), so the feed hash is a valid validator. Introduced in PR #1469.
+
 ## Request Parameters
 
 ```json
