@@ -44,6 +44,7 @@
 ** Utilities
 - [[config][Config]]
 - [[current-time][Current Time]]
+- [[healthz][Health Check]]
 - [[metrics][Metrics]]
 - [[shape][Shape]]
 ** On-Demand
