@@ -133,7 +133,7 @@ Java builds each entity from its own vehicle status, so the feed carries OBA's b
 - `position`: `latitude`, `longitude`, `bearing`, `odometer`, `speed`
 - `current_stop_sequence`, `stop_id`, `current_status`, `timestamp`, `congestion_level`, `occupancy_status`, `occupancy_percentage`
 
-When the upstream trip descriptor has a `trip_id` but no `route_id`, Maglev fills `route_id` from the static trip, the same lookup it uses for attribution below. IDs are emitted as ingested, without an agency prefix, which matches Java's default output.
+When the upstream trip descriptor has a `trip_id` and a missing or unknown `route_id`, Maglev uses the static trip's route ([#1716](https://github.com/OneBusAway/maglev/pull/1716)), the same lookup it uses for attribution below. Java resolves scheduled trips by `trip_id` alone, so this matches it. A known `route_id` that differs from the static trip's route is still kept as sent ([#1729](https://github.com/OneBusAway/maglev/issues/1729)). IDs are emitted as ingested, without an agency prefix, which matches Java's default output.
 
 *Client impact:* the feed is a superset of Java's. Consumers that read only Java's six fields see the same values, except that the trip is the one the agency reported. Java reports the trip its own block matching resolved, which can differ.
 

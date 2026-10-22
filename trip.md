@@ -189,7 +189,7 @@ When the path segment `{id}` contains no underscore character, [`AgencyAndIdLibr
 
 **`data.entry.directionId`** — Inbound/outbound designation for this trip within its route: `"0"` or `"1"`. May be absent when the GTFS feed does not specify a direction.
 
-**`data.entry.blockId`** — Combined `agencyId_entityId` identifier for the block this trip belongs to. A block is the complete ordered sequence of trips a single vehicle executes on one operating day.
+**`data.entry.blockId`** — Combined `agencyId_entityId` identifier for the block this trip belongs to. A block is the complete ordered sequence of trips a single vehicle executes on one operating day. A trip with no `block_id` is its own block, so its `blockId` is the trip's own combined ID, as in Java ([`BlockEntriesFactory.java#L87-L98`](https://github.com/OneBusAway/onebusaway-application-modules/blob/919e6d02118c8f68bab023ca9581832667a2adf1/onebusaway-transit-data-federation-builder/src/main/java/org/onebusaway/transit_data_federation/bundle/tasks/transit_graph/BlockEntriesFactory.java#L87-L98), maglev [#1724](https://github.com/OneBusAway/maglev/pull/1724)).
 
 **`data.entry.peakOffpeak`** — Integer flag indicating whether this trip operates during peak hours. `0` indicates the trip is not flagged as a peak service; non-zero values indicate peak designation. This field is primarily used by commuter rail operators and will be `0` for most bus agencies.
 
