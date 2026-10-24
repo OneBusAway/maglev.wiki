@@ -92,6 +92,10 @@ The server returns HTTP 200 with an empty list, `limitExceeded: false`, and `out
 
 ### Defects that affect the use case
 
+**`time` is parsed but ignored: results follow the server clock (Java 2.7.1).**
+
+Filed as [onebusaway-application-modules#486](https://github.com/OneBusAway/onebusaway-application-modules/issues/486). Java reads `time` (an invalid value gets HTTP 400) and [`TripsForLocationAction`](https://github.com/OneBusAway/onebusaway-application-modules/blob/c2bb70e5c6b31a7cb4579a77fa12fcafffe10161/onebusaway-api-webapp/src/main/java/org/onebusaway/api/actions/api/where/TripsForLocationAction.java#L118-L124) puts it on the query. Even so, the trips it returns are the ones running when the request arrives. Queries for 10:01 and 20:46 on an all-day feed both returned the trips running at 14:44, the time of the requests. `trips-for-route` on the same server honours `time`. The cause has not been found: the service code reads `query.getTime()`, and no cache was found on the path. Observed on 2.7.1 with the synthetic feed in Maglev's `testdata/java_parity`. *Maglev honours `time` — see [Implementation Decisions](#implementation-decisions).*
+
 **`maxCount` is accepted but never applied — `TripStatusBeanServiceImpl`**
 
 The action class accepts a `maxCount` parameter and stores it in the query object, but [`TripStatusBeanServiceImpl.getTripsForBounds`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/beans/TripStatusBeanServiceImpl.java#L222-L228) never reads `query.getMaxCount()`. All matching trips are returned regardless of the value supplied, and `limitExceeded` is always `false`. The Go implementation should decide whether to honour `maxCount` or treat it as unsupported.
@@ -168,6 +172,10 @@ Java resolves an absent or explicit `time` parameter's calendar day using the se
 
 `trips-for-location`'s own time resolution (`internal/restapi/trips_for_location_handler.go`, `currentLocation := agencyLocations[agencies[0].ID]`) already resolves against the queried agency's timezone instead of the JVM default — this predates PR #1352, which brought `stops-for-location`'s equivalent fallback in line with the same approach. As on that page, this is a deliberate improvement (self-correcting regardless of the server process's own configured timezone) rather than a port of Java's literal mechanism, and it shares the same single-feed-limitation trade-off: "the queried agency" is `agencies[0]`, correct only because exactly one agency is ever loaded today — see [Multi-Agency-Static-Feeds-Stop-Consolidation.md §10](Multi-Agency-Static-Feeds-Stop-Consolidation.md#10-deviations-from-legacy-due-to-the-single-feed-limitation).
 
+**`time` selects the trips, not just their status (deviates from legacy).**
+
+Maglev selects trips, and computes their status, for the requested `time`. Java 2.7.1 ignores `time` and answers for the server clock (see [Suspected Defects](#suspected-defects), [onebusaway-application-modules#486](https://github.com/OneBusAway/onebusaway-application-modules/issues/486)). This follows the documented parameter and `trips-for-route`, which honours `time` in both servers. For a request without `time`, the two agree. Maglev's Java parity fixture (`testdata/java_parity`) leaves this endpoint out, because Java's answer depends on when the capture runs.
+
 **`NaN` in `lat`, `lon`, `radius`, `latSpan` or `lonSpan` returns HTTP 400 (deviates from legacy; see [stops-for-location § Implementation Decisions](stops-for-location.md#implementation-decisions) for the full write-up).**
 
 Legacy's `double` setters ([`TripsForLocationAction.java#L67–L85`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-api-webapp/src/main/java/org/onebusaway/api/actions/api/where/TripsForLocationAction.java#L67)) accept the literal `NaN` without a field error. Maglev returns HTTP 400 for any non-finite value, through the same `utils.ParseFloatParam` as `stops-for-location`. Introduced in [PR #1490](https://github.com/OneBusAway/maglev/pull/1490).
@@ -212,7 +220,7 @@ Boolean flags retain their listed defaults only when omitted. Supplied empty val
 
 **`lonSpan`** — Total width of the search bounding box in degrees of longitude. Must be used with `latSpan`.
 
-**`time`** — The point in time for which to query vehicle positions. Accepts a Unix millisecond timestamp (plain integer) or a `yyyy-MM-dd_HH-mm-ss` string. If omitted, the current server time is used. In legacy, the resulting calendar day is computed in the server JVM's own default timezone; Maglev resolves it against the queried agency's timezone instead — see [Implementation Decisions](#implementation-decisions).
+**`time`** — The point in time for which to query vehicle positions. Accepts a Unix millisecond timestamp (plain integer) or a `yyyy-MM-dd_HH-mm-ss` string. If omitted, the current server time is used. Java 2.7.1 ignores this parameter and always answers for the server clock ([onebusaway-application-modules#486](https://github.com/OneBusAway/onebusaway-application-modules/issues/486)); Maglev honours it. In legacy, the resulting calendar day is computed in the server JVM's own default timezone; Maglev resolves it against the queried agency's timezone instead — see [Implementation Decisions](#implementation-decisions).
 
 **`maxCount`** — Nominally a cap on the number of results. Currently accepted and stored but never applied; all matching trips are returned and `limitExceeded` is always `false`.
 
