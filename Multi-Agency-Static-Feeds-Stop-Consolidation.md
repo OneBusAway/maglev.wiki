@@ -27,6 +27,18 @@ Review the spec describing the Java feature at https://github.com/OneBusAway/one
 
 ### 2.1 Maglev today (verified against `main`)
 
+> **Pending change:** the stop-agency stack ([#1791](https://github.com/OneBusAway/maglev/pull/1791)–[#1809](https://github.com/OneBusAway/maglev/pull/1809), not yet merged).
+>
+> **What changes:** `stop_agencies` becomes one row per stop, filed under the feed's default agency (the first row of `agency.txt`), as Java's `GtfsReader.getDefaultAgencyId` does. Every endpoint reads it through `loadStopAgencyIDs`. Then:
+> - a stop has one public ID on every endpoint;
+> - stops with no service are listed under that agency;
+> - a stop requested under another agency's prefix returns 404;
+> - service IDs are named after the same agency.
+>
+> **Out of date once it lands:** the "transitive association" and "computed per response" bullets below, the stop rows of §2.2, the prefix rule in §3.3, and five of the six rows in §10. They describe `main` before the stack.
+>
+> **Consequence for pre-merged feeds:** a pre-merged multi-agency zip then behaves as it does in Java. Every stop is listed under the first agency, and `stop-ids-for-agency` is empty for the others. That is the motivating bug in §2.2. Only multi-feed loading (§3–§4), with a default agency per feed, gives each agency its own stops again.
+
 - **Exactly one static GTFS source.** Config is a single object
   (`gtfs-static-feed` in `internal/appconf/json_config.go:13-18,42`; CLI flag
   `-gtfs-url` in `cmd/api/main.go:69`; `Config.GtfsURL` in
@@ -216,6 +228,8 @@ lowest agency in the precomputed stop-agency index, with agency-less
 matches handled as a tracked limitation in §10. The canonical stop is one
 row in the DB, but its spelling varies by endpoint. v1 makes no handler
 changes, so the tests must assert these spellings as-is:
+
+> **Superseded by the stop-agency stack ([#1791](https://github.com/OneBusAway/maglev/pull/1791)–[#1809](https://github.com/OneBusAway/maglev/pull/1809), not yet merged).** Every endpoint spells a stop under its feed's default agency, so the canonical stop is `MTS_60123` everywhere. With one merged feed it is listed only under MTS, and `UCSD_60123` returns 404, as in Java. Per-feed default agencies (multi-feed loading) are what put a UCSD feed's stops under UCSD. The assertions below describe `main` before that stack.
 
 - `stop-ids-for-agency/MTS` and `.../UCSD` are both non-empty; the canonical
   stop appears in **both** lists — the UCSD trips' stop_times now reference
@@ -801,6 +815,8 @@ loaded. Legacy never has this problem — federated ingest pre-assigns every
 entity (including stops with no service at all) an owning agency as part of
 its `AgencyAndId`, independent of whether any route currently serves it.
 
+> **Pending change:** the stop-agency stack ([#1791](https://github.com/OneBusAway/maglev/pull/1791)–[#1809](https://github.com/OneBusAway/maglev/pull/1809), not yet merged) gives every stop one stored agency, the feed's default agency. That resolves the first five rows below; they are marked. The time-context row remains until multi-feed loading lands.
+
 This table tracks every endpoint-level behavior known to diverge from
 legacy specifically because of this limitation, so they can be revisited as
 a batch once §3–§9 (multi-feed support) lands, rather than rediscovered one
@@ -811,11 +827,11 @@ beyond "revisit when that ships."
 
 | Behavior | Legacy | Maglev today | Full write-up |
 |---|---|---|---|
-| `stops-for-location` stop-code (`query`) search, matched stop has no routes | Returned regardless — routes are loaded with no routes-empty filter in the stop-code path | Dropped — `agency == nil` in the results loop, since no `stop_times` row means no resolvable agency | [[stops-for-location]] § Implementation Decisions |
-| `search-stop`, parent station reached through children under different agencies | One stable ID and one `references.stops` entry per physical station, fixed at ingest | One `references.stops` entry per (parent station, resolving agency) pair actually referenced | [[search-stop]] § Implementation Decisions |
-| `search-stop`, matched stop has no routes/no resolvable agency before `maxCount` truncation | Still has a bundle-level combined ID and is sorted among all other matches by that ID before the route-type filter removes it | Has no combined-ID sort key, so it sorts after agency-resolved matches before truncation and is then dropped by the zero-route filter | [[search-stop]] § Implementation Decisions |
-| Agency prefix on a stop's combined ID (location endpoints) | Fixed at build time, stable per stop | Whichever agency `GetAgenciesForStops` happens to return first (no `ORDER BY`); non-deterministic across requests for a stop served by more than one agency's routes | §2.1–§2.2 above |
-| Stop reference ID for `trips-for-location`'s schedule/status stops | Fixed at build time, stable per stop | Whichever response entry names the stop first (PR #1314); non-deterministic across requests for a stop referenced by trips from more than one agency | [[trips-for-location]] § Implementation Decisions |
+| `stops-for-location` stop-code (`query`) search, matched stop has no routes *(resolved by #1791/#1796)* | Returned regardless — routes are loaded with no routes-empty filter in the stop-code path | Dropped — `agency == nil` in the results loop, since no `stop_times` row means no resolvable agency | [[stops-for-location]] § Implementation Decisions |
+| `search-stop`, parent station reached through children under different agencies *(resolved by #1791/#1796)* | One stable ID and one `references.stops` entry per physical station, fixed at ingest | One `references.stops` entry per (parent station, resolving agency) pair actually referenced | [[search-stop]] § Implementation Decisions |
+| `search-stop`, matched stop has no routes/no resolvable agency before `maxCount` truncation *(resolved by #1791)* | Still has a bundle-level combined ID and is sorted among all other matches by that ID before the route-type filter removes it | Has no combined-ID sort key, so it sorts after agency-resolved matches before truncation and is then dropped by the zero-route filter | [[search-stop]] § Implementation Decisions |
+| Agency prefix on a stop's combined ID (location endpoints) *(resolved by #1796)* | Fixed at build time, stable per stop | Whichever agency `GetAgenciesForStops` happens to return first (no `ORDER BY`); non-deterministic across requests for a stop served by more than one agency's routes | §2.1–§2.2 above |
+| Stop reference ID for `trips-for-location`'s schedule/status stops *(resolved by #1794/#1797)* | Fixed at build time, stable per stop | Whichever response entry names the stop first (PR #1314); non-deterministic across requests for a stop referenced by trips from more than one agency | [[trips-for-location]] § Implementation Decisions |
 | Time-context agency for `stops-for-location`/`trips-for-location` (`time` parameter resolution) | Each entity's owning agency is fixed at ingest via `AgencyAndId`; per-agency-scoped code (e.g. `CalendarServiceDataFactoryImpl`'s use of `agency_timezone`) always resolves an entity's own real agency, never a guess | Uses `agencies[0]` (first-loaded agency) for every query, since a queried location/bounding box can't be mapped to an owning agency without per-stop agency assignment | [[stops-for-location]] § Implementation Decisions |
 
 Rows should be added here whenever a new instance of this same root cause
