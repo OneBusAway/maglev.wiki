@@ -130,6 +130,24 @@ The private field is named `TripId` (capital T). Jackson derives the JSON proper
 
 All stop references follow [[Stop-Records]], including raw-entity-ID fallback for missing/empty codes and full parent-station references when references are enabled. Empty-code fallback matches Java; preserving non-empty codes verbatim instead of trimming and returning full parent records are deliberate shared deviations. See the shared page for citations, rationale, and client impact. This is the intended contract, not implementation coverage.
 
+**Stop references are full stop records, and stop times carry `serviceId` (deviates from legacy).**
+
+Java builds this endpoint's stop references by hand in [`RouteScheduleBeanServiceImpl.addStopReference`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/beans/RouteScheduleBeanServiceImpl.java#L334-L384), not through `StopBeanServiceImpl` as every other endpoint does. Three things follow:
+- each stop's `routeIds` lists only the requested route;
+- `staticRouteIds` is empty;
+- a parent station's `routes` is left empty ("we don't recursively fill this").
+
+Separately, the V2 conversion drops each stop time's `serviceId`, although the service layer sets it (see [Suspected Defects](#suspected-defects)).
+
+The history suggests neither was a deliberate contract:
+- The hand-built stop bean arrived with reference support in OTD-356 ([`faec4cbe0`](https://github.com/OneBusAway/onebusaway-application-modules/commit/faec4cbe0), Dec 2020). That first version carried only ID, location, name, code and direction, and gave no reason for skipping `StopBeanServiceImpl`.
+- The `routes` list (the requested route only) was added a few weeks later in [`bce57904e`](https://github.com/OneBusAway/onebusaway-application-modules/commit/bce57904e), and parent stations in OTD-546 ([`56bbf9f07`](https://github.com/OneBusAway/onebusaway-application-modules/commit/56bbf9f07), Jan 2024). OTD-546 also added a `TODO this is too similar to StopBeanServiceImpl -- consider refactoring`.
+- The stop-time converter was written fresh in [`f0e05468b`](https://github.com/OneBusAway/onebusaway-application-modules/commit/f0e05468b) (Feb 2021) and copies every field except `serviceId`. `schedule-for-stop`'s converter sets it ([`BeanFactoryV2.java#L1128`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-api-core/src/main/java/org/onebusaway/api/model/transit/BeanFactoryV2.java#L1128)).
+
+Maglev builds these references with the same shared stop builder as every other endpoint (see [[Stop-Records]]): `routeIds` and `staticRouteIds` list every route serving the stop, and parent stations carry their own routes. It also fills stop-time `serviceId`, which the OpenAPI schema defines as optional. A client that reads a stop's routes from this endpoint gets the same list it would get from `stop` or `stops-for-route`. Maglev's Java parity test (`testdata/java_parity`) skips this endpoint's requests for this reason.
+
+If this is reconsidered, the fallback is to filter each stop's `routeIds` to the requested route, empty `staticRouteIds` and parent routes, and drop stop-time `serviceId`. That would mean an endpoint-specific variant of the stop record.
+
 **Extension 4a — validation-error body wraps field errors in OBA response envelope**
 
 The legacy Java implementation returns a bare Struts body `{"fieldErrors":{"date":[...]}}` with no OBA envelope fields. Maglev returns the standard OBA response envelope with field errors nested under `data`, matching the format used by `validationErrorResponse` across all other endpoints. This is a deliberate deviation from the legacy body format to maintain a consistent response structure across all Maglev error responses (see DC-4a).
