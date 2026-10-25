@@ -52,6 +52,10 @@ Maglev 1.0 is **not** intended to reproduce every endpoint that exists in the le
 
 - `/api/where/vehicles-for-agency/{id}.json`
 
+### Service alerts
+
+- `/api/where/situation/{id}.json`
+
 ### Search
 
 - `/api/where/search/route.json`

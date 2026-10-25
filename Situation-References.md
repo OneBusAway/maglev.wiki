@@ -29,7 +29,7 @@ Consequences:
 - `schedule-for-route` intentionally diverges from legacy Java by not preserving its ambient route/stop situation references; see [schedule-for-route § Implementation Decisions](schedule-for-route.md#implementation-decisions).
 - `search-stop` follows the same invariant: because the legacy and intended response shape has no `situationIds` field, `data.references.situations` remains empty. If a future response shape adds explicit `situationIds`, this page's normal dereferencing rule applies.
 
-This rule does not apply to `/api/where/situation/{id}` when the situation itself is the primary `data.entry`; the primary entry is not a reference-block member.
+This rule does not apply to [[situation]] (`/api/where/situation/{id}`) when the situation itself is the primary `data.entry`; the primary entry is not a reference-block member.
 
 ## Situation ID formation
 

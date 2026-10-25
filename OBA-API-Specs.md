@@ -57,6 +57,12 @@ For the authoritative Maglev 1.0 endpoint list, see [[Maglev-1.0-Endpoint-Scope]
 |----------|------|
 | `GET /api/where/vehicles-for-agency/{id}.json` | [[vehicles-for-agency]] |
 
+## Service Alerts
+
+| Endpoint | Page |
+|----------|------|
+| `GET /api/where/situation/{id}.json` | [[situation]] |
+
 ## Search
 
 | Endpoint | Page |
