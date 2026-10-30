@@ -124,6 +124,12 @@ If this is revisited, agency should be resolved once per vehicle at ingestion ti
 
 Not implemented. See issue [#1128](https://github.com/OneBusAway/maglev/issues/1128) (closed, not planned) and PR [#1129](https://github.com/OneBusAway/maglev/pull/1129) (closed, not merged) for the full discussion.
 
+**A frozen vehicle feed drops its vehicles after about 5 minutes. Java keeps them for about 20.**
+
+A vehicle feed is frozen when it fetches without error but keeps serving the same header timestamp. Maglev does not count an unchanged header as a successful vehicle update. If the feed's trip-updates and alerts URLs also fail or are not configured, the poller counts each unchanged fetch as a failure. After `staleFeedThreshold` (5 minutes) it clears the feed, and the feed's vehicles disappear from this endpoint and from every other real-time endpoint. Before PR [#1530](https://github.com/OneBusAway/maglev/pull/1530), they stayed for 15 minutes, until the per-vehicle expiry removed them. Java keeps vehicle location records for 20 minutes ([`VehicleLocationRecordCacheImpl.java` line 72](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/realtime/VehicleLocationRecordCacheImpl.java#L72)).
+
+This is accepted so that a frozen feed trips the circuit breaker and shows up as unhealthy (issue [#1334](https://github.com/OneBusAway/maglev/issues/1334)), and riders do not see vehicles frozen in place. The cost is that a short producer stall removes vehicles sooner than Java does. A feed whose trip updates still change is not affected.
+
 ## Open Questions
 
 None.
