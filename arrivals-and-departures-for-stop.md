@@ -175,6 +175,10 @@ Legacy selects nearby stops within 100 m bounds through a float32 spatial index 
 
 When two vehicles claim a trip because one has dropped out of its feed but is still retained, Maglev resolves the trip to the live vehicle. See [[trip-details]] § Implementation Decisions. Introduced in PRs #1587 and #1611.
 
+**Negative `frequencyMinutesBefore`/`frequencyMinutesAfter` return HTTP 400 (deviates from legacy).**
+
+Java accepts a negative `frequencyMinutesBefore` or `frequencyMinutesAfter` and returns HTTP 200; the frequency window then ends before it starts, or starts after the query time. Maglev rejects either value with HTTP 400 and a `data.fieldErrors` entry for the parameter ("must be a non-negative integer"). A non-integer value returns 400 in both servers. Introduced in [#1572](https://github.com/OneBusAway/maglev/pull/1572).
+
 ## Open Questions
 
 None. All behaviours were determinable from the source code and confirmed against the live server.
