@@ -38,6 +38,9 @@
 - [[trip-for-vehicle][Trip for Vehicle]]
 ** Vehicles
 - [[vehicles-for-agency][Vehicles for Agency]]
+** Problem Reporting
+- [[report-problem-with-stop][Report Problem with Stop]]
+- [[report-problem-with-trip][Report Problem with Trip]]
 ** Search
 - [[search-route][Search Route]]
 - [[search-stop][Search Stop]]

@@ -63,6 +63,13 @@ For the authoritative Maglev 1.0 endpoint list, see [[Maglev-1.0-Endpoint-Scope]
 |----------|------|
 | `GET /api/where/situation/{id}.json` | [[situation]] |
 
+## Problem Reporting
+
+| Endpoint | Page |
+|----------|------|
+| `GET /api/where/report-problem-with-stop/{id}.json` | [[report-problem-with-stop]] |
+| `GET /api/where/report-problem-with-trip/{id}.json` | [[report-problem-with-trip]] |
+
 ## Search
 
 | Endpoint | Page |
