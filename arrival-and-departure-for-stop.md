@@ -116,6 +116,14 @@ Class: `BeanFactoryV2`, [`BeanFactoryV2.java#L1318`](https://github.com/OneBusAw
 
 ## Implementation Decisions
 
+**Datetime `time` values are read in the stop agency's timezone (deviates from legacy).**
+
+Java parses a `yyyy-MM-dd_HH-mm-ss` value with `DateTimeConverter`, which uses the JVM's default timezone. Maglev reads the value in the timezone of the stop's agency; arrivals-and-departures-for-location uses the fallback agency's timezone. When the server runs in the agency's timezone, as Puget Sound does, the results are the same. Epoch-millisecond values are absolute in both servers. Introduced in [#1828](https://github.com/OneBusAway/maglev/pull/1828), as agreed on #724.
+
+**Malformed datetime `time` values return HTTP 400 (deviates from legacy).**
+
+Java parses the `yyyy-MM-dd_HH-mm-ss` form with a lenient `SimpleDateFormat`. It ignores trailing text (`2026-11-07_08-00-00junk` is read as 08:00) and rolls over out-of-range fields (`2026-13-45_08-00-00` becomes 2027-02-14), and it returns HTTP 200. Maglev requires the exact layout with valid field values. Any other value, including a bare date or a negative number, returns HTTP 400 with `data.fieldErrors.time` set to `Invalid field value for field "time".` Java also returns 400 for a bare date and a negative number. Introduced in [#1828](https://github.com/OneBusAway/maglev/pull/1828).
+
 **Standardized stop records (SD-STOP-01 / SD-STOP-02).**
 
 Queried-stop, status-stop, and parent references follow [[Stop-Records]], including raw-entity-ID fallback for missing/empty codes and full parent-station references when references are enabled. Empty-code fallback matches Java; preserving non-empty codes verbatim instead of trimming and returning full parent records are deliberate shared deviations. See the shared page for citations, rationale, and client impact. This is the intended contract, not implementation coverage.

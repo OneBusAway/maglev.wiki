@@ -245,9 +245,13 @@ The equality check on two boxed distance values compares object identity, not nu
 
 ## Implementation Decisions
 
+**Datetime `time` values are read in the stop agency's timezone (deviates from legacy).**
+
+Java parses a `yyyy-MM-dd_HH-mm-ss` value with `DateTimeConverter`, which uses the JVM's default timezone. Maglev reads the value in the timezone of the stop's agency; arrivals-and-departures-for-location uses the fallback agency's timezone. When the server runs in the agency's timezone, as Puget Sound does, the results are the same. Epoch-millisecond values are absolute in both servers. Introduced in [#1828](https://github.com/OneBusAway/maglev/pull/1828), as agreed on #724.
+
 **Malformed and out-of-range parameters return HTTP 400 (deviates from legacy).**
 
-Java accepts these values and returns HTTP 200: it ignores a `time` it cannot parse and runs at the current time, ignores non-integer `routeType` entries, returns empty lists for `maxCount=0` and a `null` body for a negative `maxCount`, accepts a negative `minutesBefore`/`minutesAfter`, accepts a `lat` outside ±90 or a `lon` outside ±180 (the search finds nothing), and treats a non-boolean `emptyReturnsNotFound` as `false`. Maglev rejects each of these with HTTP 400 and a `data.fieldErrors` entry for the parameter: `time` ("must be a valid Unix timestamp in milliseconds"), `routeType` ("must be a comma-delimited list of integers"), `maxCount` ("must be greater than zero"), `minutesBefore`/`minutesAfter`, `lat`/`lon` ("latitude must be between -90 and 90", "longitude must be between -180 and 180") and `emptyReturnsNotFound`. Introduced in [#1408](https://github.com/OneBusAway/maglev/pull/1408).
+Java accepts these values and returns HTTP 200: it ignores a `time` it cannot parse and runs at the current time, ignores non-integer `routeType` entries, returns empty lists for `maxCount=0` and a `null` body for a negative `maxCount`, accepts a negative `minutesBefore`/`minutesAfter`, accepts a `lat` outside ±90 or a `lon` outside ±180 (the search finds nothing), and treats a non-boolean `emptyReturnsNotFound` as `false`. Maglev rejects each of these with HTTP 400 and a `data.fieldErrors` entry for the parameter: `time` (`Invalid field value for field "time".`), `routeType` ("must be a comma-delimited list of integers"), `maxCount` ("must be greater than zero"), `minutesBefore`/`minutesAfter`, `lat`/`lon` ("latitude must be between -90 and 90", "longitude must be between -180 and 180") and `emptyReturnsNotFound`. Introduced in [#1408](https://github.com/OneBusAway/maglev/pull/1408).
 
 **Negative `frequencyMinutesBefore`/`frequencyMinutesAfter` return HTTP 400 (deviates from legacy).**
 
