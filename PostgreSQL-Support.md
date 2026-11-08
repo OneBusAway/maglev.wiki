@@ -1,5 +1,8 @@
 # Horizontal Scalability: Split Ingestion, PostgreSQL, and Shared Storage
 
+> This document is mirrored to the wiki page `PostgreSQL-Support` (see
+> `docs/AGENTS.md`). Edit this file first. Then copy it to the wiki.
+
 ## 1. Goal, in one paragraph
 
 Maglev today is a single process that ingests GTFS data, holds it in a local
@@ -28,7 +31,7 @@ What has to change is easiest to see as a list of the ways the current
 process is *not* horizontally scalable:
 
 - **Ingestion runs in-process.** `InitGTFSManager` calls `ReloadStatic` at
-  startup (`internal/gtfs/gtfs_manager.go:113,165`), which downloads, parses,
+  startup (`internal/gtfs/gtfs_manager.go:138,180`), which downloads, parses,
   and imports static GTFS inside the API server
   (`internal/gtfs/static.go:196-249`), then re-runs every 24h
   (`updateStaticGTFS`, `static.go:162`). Two servers would each download and
@@ -36,21 +39,35 @@ process is *not* horizontally scalable:
 - **Storage is a local SQLite file.** `gtfsdb.Client` opens `DBPath` via
   either the CGO driver (`gtfsdb/driver_cgo.go`, mattn/go-sqlite3) or the
   pure-Go driver (`gtfsdb/driver_pure.go`, modernc.org/sqlite). WAL mode is
-  already enabled (`gtfsdb/helpers.go:1202`), so *on one host* SQLite
+  already enabled (`gtfsdb/helpers.go:1221`), so *on one host* SQLite
   supports one writer + N readers — but it cannot span machines.
 - **sqlc is SQLite-only.** `gtfsdb/sqlc.yml` declares `engine: "sqlite"`;
-  `query.sql` is 1,442 lines. Two files are hand-written *because* they
+  `query.sql` is 1,542 lines and holds 128 queries. Two files are hand-written *because* they
   depend on SQLite virtual tables: FTS5 full-text search
-  (`gtfsdb/fts_queries.go`; `routes_fts` at `schema.sql:49`, `stops_fts` at
-  `schema.sql:222`) and R-Tree spatial lookup (`gtfsdb/stops_rtree.go`;
-  `stops_rtree` + maintenance triggers at `schema.sql:167-218`). Batch
+  (`gtfsdb/fts_queries.go`; `routes_fts` at `schema.sql:53`, `stops_fts` at
+  `schema.sql:249`) and R-Tree spatial lookup (`gtfsdb/stops_rtree.go`;
+  `stops_rtree` + maintenance triggers at `schema.sql:194-245`). Batch
   sizing is derived from `SQLITE_MAX_VARIABLE_NUMBER`
   (`gtfsdb/config.go:9-13`).
+- **Callers above `gtfsdb` know the engine.** These call sites depend on
+  SQLite today. §4.2 removes each of them:
+
+  | Call site | Engine detail it depends on |
+  |---|---|
+  | `internal/restapi/search_stops_handler.go:98` | Builds FTS5 query syntax (`"term"*`, joined with `AND`). |
+  | `internal/restapi/search_stops_handler.go:113` | Retries when the error text contains `fts5` or `syntax`. |
+  | `internal/gtfs/route_search.go:31` | Builds FTS5 query syntax (`"term"*`, joined with `OR`). |
+  | `internal/gtfs/direction_precomputer.go:186` | Runs a raw `UPDATE … ?` on `*sql.DB`. The `?` placeholder fails on Postgres. |
+  | `internal/restapi/health_handler.go:84`, `cmd/api/app.go:148` | Use the raw `GtfsDB.DB` handle for ping and pool statistics. |
+
+  Outside `gtfsdb`, 36 non-test files import the package. They make 227
+  calls to 86 distinct `Queries` methods. In tests, 29 files construct a
+  client, 34 files use the raw DB handle, and 13 files write raw SQL.
 - **GTFS-RT never touches the DB.** Each process polls every configured RT
-  feed itself (`pollFeed`, `internal/gtfs/realtime.go:731`; fetch+parse in
-  `loadRealtimeData`, `realtime.go:205`) and keeps parsed trips/vehicles/
+  feed itself (`pollFeed`, `internal/gtfs/realtime.go:1416`; fetch+parse in
+  `loadRealtimeData`, `realtime.go:458`) and keeps parsed trips/vehicles/
   alerts in memory behind `realTimeMutex`, merged per feed by
-  `rebuildMergedRealtimeLocked` (`realtime.go:589`). N servers means N×
+  `rebuildMergedRealtimeLocked` (`realtime.go:1246`). N servers means N×
   polling of vendor endpoints — a problem for rate-limited or metered feeds.
 - **Derived state is computed at import time or cached per process.**
   Stop directions are precomputed *into the DB* so they travel with the
@@ -60,8 +77,8 @@ process is *not* horizontally scalable:
   the `DirectionCalculator` keeps a per-process cache cleared on change
   (`static.go:232-234`).
 - **Change detection already lives in the DB.** One `import_metadata` row
-  (`schema.sql:367`) stores the dataset hash; `GetSystemETag`
-  (`gtfs_manager.go:739`) and `GetStaticLastUpdated` (`gtfs_manager.go:779`)
+  (`schema.sql:393`) stores the dataset hash; `GetSystemETag`
+  (`gtfs_manager.go:844`) and `GetStaticLastUpdated` (`gtfs_manager.go:894`)
   read it. This is the hook §5.3's watcher builds on — nothing new needs to
   be persisted.
 - **Rate limiting is per-process.** The rate-limit middleware holds its
@@ -106,7 +123,7 @@ New config key / CLI flag `role`, default `all`:
 - **`role=server` never writes.** At startup it opens the DB and waits for
   `import_metadata` to exist — **indefinitely** (configurable timeout),
   reporting "starting" via healthz. The existing startup backoff schedule
-  (`gtfs_manager.go:117-120`) totals ~110 seconds, far shorter than a first
+  (`gtfs_manager.go:142-145`) totals ~110 seconds, far shorter than a first
   NYC-scale import, so reusing it would crash-loop the fleet during initial
   bring-up; the server role gets its own patient wait loop. The loop's
   error taxonomy matters, and it has three classes, not two:
@@ -129,8 +146,8 @@ New config key / CLI flag `role`, default `all`:
 - **Ingester HA is explicitly not v1.** If the ingester dies, servers keep
   serving the last imported static data indefinitely. RT degrades the same
   way a vendor outage does today: after `staleFeedThreshold` (5 minutes,
-  `realtime.go:34`) of failed relay fetches, each server's circuit breaker
-  clears that feed's RT data (`realtime.go:802-807` → `clearFeedData`) —
+  `realtime.go:144`) of failed relay fetches, each server's circuit breaker
+  clears that feed's RT data (`realtime.go:1487-1494` → `clearFeedData`) —
   deliberate, since serving hour-old "real-time" predictions is worse than
   serving none. Restart the ingester; it is stateless apart from the DB.
   (One runbook caveat for the same-host SQLite topology: see the read-only
@@ -141,7 +158,7 @@ New config key / CLI flag `role`, default `all`:
 1. **Today (unchanged):** one process, `role=all`, SQLite file.
 2. **Single host, split:** ingester + N servers on one machine sharing the
    SQLite file via WAL (one writer + N readers — already enabled,
-   `helpers.go:1202`). Useful as a migration stepping-stone and for testing
+   `helpers.go:1221`). Useful as a migration stepping-stone and for testing
    the role split without standing up Postgres. Servers open SQLite with
    `mode=ro` so the read-only contract is enforced, not just promised —
    against *bugs*, that is: a compromised process running as the same OS
@@ -151,7 +168,7 @@ New config key / CLI flag `role`, default `all`:
    discover:
    - Read-only open is a real `gtfsdb` change, not a DSN tweak: `createDB`
      unconditionally applies write PRAGMAs and runs DDL on every open
-     (`helpers.go:135-161`), both of which fail on a read-only connection,
+     (`helpers.go:134-162`), both of which fail on a read-only connection,
      and `mode=ro` needs `file:` URI plumbing that differs between the
      mattn and modernc drivers. PR 2 owns this.
    - A read-only process cannot recover a WAL. A server (re)started while
@@ -159,7 +176,7 @@ New config key / CLI flag `role`, default `all`:
      running servers survive an ingester outage, restarting ones might
      not. Documented limitation of this topology; Postgres has no
      equivalent.
-   - No `busy_timeout` is set today (`helpers.go:1192-1203`), and the
+   - No `busy_timeout` is set today (`helpers.go:1211-1241`), and the
      daily whole-dataset import writes a WAL roughly the size of the
      dataset while N reader processes can starve checkpoints. Add
      `busy_timeout` for all roles — **per connection, not per pool**:
@@ -284,39 +301,122 @@ The pieces:
   `github.com/jackc/pgx/v5/stdlib` directly — no wrapping driver, no
   placeholder tokenizer, none of the optional-interface forwarding a
   wrapper would have to get right. The hand-built multi-row batch INSERTs
-  (`helpers.go:942,1107`) assemble their SQL in Go loops, so emitting
+  (`helpers.go:876,1040`) assemble their SQL in Go loops, so emitting
   `$n` versus `?` is a one-branch change in the builders, not a rewrite
   problem.
 
 - **Keep the shared `query.sql` in the portable subset — now enforced at
-  generation time.** Most of it already is: standard joins,
-  `IN (/*SLICE:*/)`, quoted `"desc"` (valid in both). Anything
-  non-portable fails `make models` under the PG engine block instead of
-  surfacing at runtime — including PG-strictness traps like `could not
-  determine data type of parameter` in `COALESCE`-style expressions,
-  which a runtime-rewrite design would only meet in the equivalence
-  suite. The known dialect escapes get moved or rewritten:
-  - `INSERT OR REPLACE` (`query.sql:582`) and `INSERT OR IGNORE`
-    (`query.sql:130`) → `INSERT … ON CONFLICT …` forms (valid on SQLite
-    ≥3.24 too, so the portable form replaces both). One semantic trap to
+  generation time.** Most of it already is: standard joins, and
+  `"desc"` quoted in most queries (valid in both). Four queries still
+  use a bare `desc` column name: `CreateRoute` (`query.sql:57`),
+  `CreateStop` (`:74`), `GetStop` (`:310`) and `GetStopsByCode`
+  (`:333`). `DESC` is a reserved word in Postgres, so quote these four.
+  `schema_postgres.sql` quotes the column too. Anything non-portable fails `make models`
+  under the PG engine block instead of surfacing at runtime — including
+  PG-strictness traps like `could not determine data type of parameter`
+  in `COALESCE`-style expressions, which a runtime-rewrite design would
+  only meet in the equivalence suite. The known dialect escapes get
+  moved or rewritten:
+  - `INSERT OR REPLACE` (`UpsertImportMetadata`, `query.sql:606-607`;
+    split across two lines, so search for `OR REPLACE`) and `INSERT OR
+    IGNORE` (`query.sql:130`) → `INSERT … ON CONFLICT …` forms (valid on
+    SQLite ≥3.24 too, so the portable form replaces both). `OR REPLACE`
+    deletes the old row and inserts a new one, so today it resets
+    `feed_expires_at` to NULL. The `ON CONFLICT DO UPDATE` form must set
+    `feed_expires_at = NULL` explicitly to keep that behavior. One semantic trap to
     handle deliberately: `OR IGNORE` also suppresses `NOT NULL`
     violations, which `ON CONFLICT DO NOTHING` does not — it only covers
     uniqueness conflicts. The `CreateFrequency` rewrite therefore either
     adds explicit validation for rows the old form silently dropped, or
     documents the stricter portable semantics as intended.
   - Datetime and scalar functions: `strftime`/`date(…, '+2 years')`
-    (`query.sql:1306`), a second `STRFTIME` in the hot
-    `GetActiveServiceIDsForDate` (`query.sql:429`), and the two-argument
-    scalar `MAX(iso, date('now'))` (`query.sql:1306`) — Postgres' `MAX` is
+    (`query.sql:1445`), a second `STRFTIME` in the hot
+    `GetActiveServiceIDsForDate` (`query.sql:477`), and the two-argument
+    scalar `MAX(iso, date('now'))` (`query.sql:1445`) — Postgres' `MAX` is
     aggregate-only; the portable spelling is `GREATEST`. Each gets computed
     in Go or moved to a per-engine query file.
+  - `sqlc.slice()` / `IN (/*SLICE:*/)` — 48 call sites in `query.sql`.
+    sqlc.slice() is MySQL and SQLite only; PostgreSQL requires
+    `= ANY($1::type[])` (or the equivalent named-param form). Method
+    signatures stay slice-typed on both engines, but the SQL cannot be
+    shared: SQLite still needs the runtime placeholder expansion,
+    Postgres binds one array parameter. These therefore fork into
+    per-engine query files (or a mechanical rewrite of each site into a
+    dual-engine pair), not the portable subset. With
+    `sql_package: "database/sql"`, sqlc's PG generator wraps array
+    parameters in `pq.Array`. That adds `github.com/lib/pq` as a
+    dependency, although the driver is pgx. `pq.Array` implements
+    `driver.Valuer`, so it works through `pgx/v5/stdlib`. Record this
+    dependency in the PR.
+  - `CAST(… AS INTEGER)` (four sites: `query.sql:430`,
+    `:893`, `:1014` and `:1456`). On Postgres, `INTEGER` is 32 bits.
+    `query.sql:1014` casts a nanosecond instant of about 10^14, so it
+    overflows on Postgres. sqlc also types the result as `int32` on the
+    PG engine and `int64` on SQLite, so the adapter conversions do not
+    compile. Use `CAST(… AS BIGINT)`. SQLite gives `BIGINT` integer
+    affinity, so the one spelling is correct on both engines.
+  - `SELECT EXISTS (…)` scanned into an integer (`gtfsdb/client.go:80`).
+    Postgres returns `boolean`, and the scan into `int` fails. Wrap the
+    expression in `CAST(… AS BIGINT)`, as `query.sql:430` already does.
+  - SQLite-only SQL in the hand-written files: `rowid` joins
+    (`fts_queries.go:31,109`, `stops_rtree.go:33,88,148`), the scalar
+    two-argument `min()`/`max()` (`stops_rtree.go:140`; Postgres uses
+    `LEAST`/`GREATEST`), the `INDEXED BY` planner hint
+    (`stops_rtree.go:206`) and `?N` numbered placeholders. The engine
+    adapter (below) owns all of these.
+  - SQLite-only schema inspection and DDL in Go code:
+    `pragma_table_info` (`client.go:124`), `sqlite_master`
+    (`debugging.go`), and `STRICT` tables in the legacy `stop_agencies`
+    rebuild (`client.go:146`). The engine adapter owns these too.
   - These are the escapes found by inspection, not a complete inventory:
     PR 5 includes a full audit of `query.sql` and `helpers.go`, and the
     cross-engine equivalence suite (§8) is the backstop for anything the
     audit misses.
+- **An engine adapter holds everything that is not portable SQL.** The
+  shared generated queries are the portable core. Each engine has one
+  adapter. The adapter is the only code that knows the engine. It has
+  these responsibilities:
+
+  | Responsibility | SQLite today | Postgres |
+  |---|---|---|
+  | Open and configure the connection | DSN with `foreign_keys`, PRAGMAs, pool sized for `:memory:` (`helpers.go:1211,1257`) | `pgx/v5/stdlib`, pool settings, `search_path` |
+  | Apply the schema | Split `schema.sql` on `-- migrate` (`helpers.go:164`) | Apply `schema_postgres.sql` and check the schema version row (§9) |
+  | Text search for routes and stops | FTS5 `MATCH` and `bm25()` (`fts_queries.go`) | `tsvector`, GIN index, `ts_rank` |
+  | Spatial search (stops in bounds, stop IDs in bounds, routes near a point) | R-Tree (`stops_rtree.go`) | B-tree bounding box |
+  | Bulk insert | Multi-row `INSERT` with `?`, 32,766 binds | `COPY` through pgx |
+  | Classify errors (constraint violation, search syntax) | `constraint_cgo.go`, `constraint_pure.go` | `pgconn.PgError` SQLSTATE class `23` |
+  | Inspect the schema | `pragma_table_info`, `sqlite_master` | `information_schema` |
+  | Serialize imports | Not necessary. SQLite has one writer. | `pg_advisory_xact_lock` (§5.2) |
+
+  The adapter interface is not public. `gtfsdb.Client` uses it and
+  exposes engine-neutral methods to callers.
+- **Callers get an engine-neutral surface.** These rules apply to every
+  package outside `gtfsdb`:
+  - Callers do not build search syntax. The search methods take a
+    structured request: the terms, the operator (`all` terms or `any`
+    term), whether terms match as a prefix, and the limit. Each adapter
+    builds its own syntax from that request. Route search uses `any`, to
+    match the Java Lucene default (`route_search.go`). Stop search uses
+    `all`.
+  - Callers do not read error text. The stop-search retry without
+    prefix matching (`search_stops_handler.go:113`) moves into the SQLite
+    adapter. If the Postgres adapter needs a retry, it owns that retry.
+  - Callers do not use `Client.DB`. `Client` gets `Ping(ctx)` for the
+    health handler and `Stats()` for the DB metrics collector. The
+    direction precompute write (`direction_precomputer.go:186`) becomes
+    an `UpdateStopDirection` query in `query.sql`, and it runs through
+    `Queries.WithTx`.
+  - Callers do not import a driver package or read engine constants.
+  - Callers keep `sql.NullString`, `sql.NullInt64` and `sql.ErrNoRows`.
+    These come from `database/sql`, not from an engine. `database/sql`
+    returns `sql.ErrNoRows` for both drivers.
+
+  These changes do not need Postgres. They are SQLite-only refactors with
+  no behavior change, and they land first (§8, PR 5a and PR 5b).
 - **Per-engine hand-written files, mirroring the existing sanctioned
   exceptions.** FTS5 and R-Tree queries are already hand-written because
-  sqlc can't express them; they gain Postgres twins:
+  sqlc can't express them. They become the SQLite adapter's search and
+  spatial methods, and they gain Postgres twins:
   - `fts_queries_postgres.go`: `tsvector` columns + GIN index, `ts_rank`
     replacing `bm25()`. Same Go signatures, same result types. The sync
     mechanism is explicit, since SQLite keeps its FTS tables current via
@@ -328,7 +428,7 @@ The pieces:
     over a composite `(lat, lon)` B-tree index. **No PostGIS.** Even
     NYC-scale stop counts (tens of thousands of rows) make an R-Tree
     unnecessary on Postgres; a btree bbox scan is microseconds. This deletes
-    the entire trigger apparatus (`schema.sql:189-218`) from the PG schema.
+    the entire trigger apparatus (`schema.sql:216-245`) from the PG schema.
 - **Two DDL files.** `schema.sql` stays the sqlc source of truth and the
   SQLite runtime DDL. A new `schema_postgres.sql` is the PG translation:
   same tables/columns/names, `BIGINT`/`DOUBLE PRECISION`/`TEXT` types chosen
@@ -340,11 +440,30 @@ The pieces:
   block generates its models from its own schema, and the adapter's
   struct conversions stop compiling the moment the shapes diverge — no
   separate CI inventory diff needed.
+
+  `schema_postgres.sql` declares every `TEXT` column with `COLLATE "C"`.
+  SQLite compares text byte by byte. Postgres compares text with the
+  database's locale collation by default. `query.sql` has 49 `ORDER BY`
+  clauses, and many of them sort IDs. Without `"C"`, the two engines
+  return rows in different orders, and the byte-identical JSON test
+  (§4.3) fails. Do not rely on the database's default collation. An
+  operator can create the database with any locale.
 - **Batch sizing becomes engine-aware.** `Config.SafeBatchSize`
   (`gtfsdb/config.go:37-47`) keys off `SQLITE_MAX_VARIABLE_NUMBER` (32,766);
   Postgres' limit is 65,535 bind parameters. The constant moves behind the
-  engine config. (Switching bulk inserts to pgx `COPY` is a later
-  optimization, noted in §9 — the multi-row INSERT path works on both.)
+  engine config.
+- **Postgres bulk import uses `COPY` in v1.** `StoreGtfsData` inserts
+  stops and trips one row per statement (`bulkInsertStops`,
+  `bulkInsertTrips`). On a local SQLite file, each statement costs
+  microseconds. On Postgres, each statement is one network round trip.
+  At NYC scale, that is hundreds of thousands of round trips in one
+  import. The Postgres adapter therefore loads stops, trips, stop times
+  and shapes with `COPY` (pgx `CopyFrom`) from the first release. The
+  SQLite adapter keeps the current statements. `COPY` needs the pgx
+  connection under `database/sql`. Open the import transaction on a
+  dedicated `*sql.Conn`. Use `(*sql.Conn).Raw` to get the pgx
+  connection. `CopyFrom` on that connection runs inside the open
+  transaction.
 
 **Costs, stated honestly.** The one-time named-param conversion churns
 `query.sql` and some generated param-struct names; the adapter package
@@ -361,7 +480,7 @@ against Postgres. Requirements established during review, for whoever
 picks this up: interception must live in a wrapping `database/sql`
 *driver* around `pgx/v5/stdlib`, not a `gtfsdb.DBTX` wrapper — generated
 `WithTx` rebinds `Queries` to the bare `*sql.Tx`
-(`gtfsdb/db.go:1189-1193`) and the batch INSERTs execute directly on the
+(`gtfsdb/db.go:1225-1228`) and the batch INSERTs execute directly on the
 Tx, so a DBTX wrapper never sees the import path's SQL. The rewriter is
 a tokenizer implementing SQLite's parameter-numbering semantics (bare
 `?` and `?NNN` coexist in the generated SQL, including runtime
@@ -377,11 +496,14 @@ exercised at runtime.
 
 **Decision gate:** the named-param prep PR *is* the spike — it reveals
 how many queries the PG engine block rejects before anything depends on
-the answer. A small count (expected: the escapes list above is short)
-confirms dual generation; a large one says the shared-source premise is
-wrong and the fallback driver is the cheaper path. Either way the
-equivalence suite (§8) pins behavior, and handlers never observe which
-design sits underneath.
+the answer. The 48 `sqlc.slice()` sites will all reject; that is a
+known, mechanical rewrite, not a surprise, and does not by itself
+invalidate dual generation. What the spike is looking for is *other*
+rejects: a small count of distinct dialect problems beyond the escapes
+list above still confirms dual generation; a large, diverse remainder
+says the shared-source premise is wrong and the fallback driver is the
+cheaper path. Either way the equivalence suite (§8) pins behavior, and
+handlers never observe which design sits underneath.
 
 ### 4.3 What "identical behavior" means
 
@@ -395,9 +517,12 @@ discrepancy rule:
   differently. Search-endpoint tests assert set-equality plus "exact
   matches rank first," not total order.
 - **Truncation shuffling**: `GetStopsForLocation` randomly shuffles stops
-  before truncating an over-limit result (`gtfs_manager.go:316-317`), so
+  before truncating an over-limit result (`gtfs_manager.go:381-382`), so
   no two runs are byte-identical even on a single engine. Affected tests
   assert set-membership and count, not order.
+
+Text collation is also *not* a sanctioned divergence. §4.2 removes it
+with `COLLATE "C"` on every Postgres `TEXT` column.
 
 One adjacent hazard that is *not* a sanctioned divergence: queries whose
 `ORDER BY` keys admit ties may break those ties differently on the two
@@ -415,7 +540,7 @@ exception.
 Unchanged in substance — `ReloadStatic`'s pipeline (download → parse →
 merge/consolidate per the multi-agency spec → hash-check → import →
 direction precompute) simply runs in the ingester process. The hash gate
-(`import_metadata`, `gtfsdb/helpers.go:218-259`) already makes re-imports
+(`import_metadata`, `gtfsdb/helpers.go:219-240`) already makes re-imports
 idempotent and cheap to skip.
 
 ### 5.2 Atomic cutover via MVCC
@@ -533,8 +658,8 @@ Two push-style alternatives were considered and rejected:
 The ingester is the only process that talks to RT vendors. It fetches each
 configured feed's protobuf on the feed's `refresh-interval` (reusing the
 existing HTTP client, auth-header, and error-backoff machinery —
-`newRealtimeHTTPClient` at `realtime.go:43`, `calculateBackoff` at
-`realtime.go:709`) and caches **the raw response bytes** per
+`newRealtimeHTTPClient` at `realtime.go:161`, `calculateBackoff` at
+`realtime.go:1394`) and caches **the raw response bytes** per
 `(feed-id, kind)` in memory, with the fetch timestamp and a strong ETag
 (sha256 of the bytes). It does not parse them — parsing, filtering, and the
 merged-view bookkeeping remain in the API servers, untouched.
@@ -546,7 +671,7 @@ it:
 
 1. URLs are rewritten to relay URLs and vendor auth headers are replaced
    by the internal key, so servers never *send* vendor credentials.
-2. `loadRealtimeData` (`realtime.go:205-239`) learns conditional requests
+2. `loadRealtimeData` (`realtime.go:458-492`) learns conditional requests
    — today it sends no caching headers and treats any non-200 (including
    304) as an error. Each (feed, kind) fetch now has **three outcomes**:
    new data / not-modified / error, backed by a small per-(feed, kind)
@@ -554,7 +679,7 @@ it:
 3. **`pollFeed`'s success bookkeeping changes — this is load-bearing, not
    optional.** Today "success" means "new data applied": `pollFeed` resets
    `lastSuccessfulFetch` and `consecutiveErrors` only when
-   `updateFeedRealtime` reports new data (`realtime.go:783-793`);
+   `updateFeedRealtime` reports new data (`realtime.go:1468-1479`);
    otherwise backoff engages and the 5-minute breaker eventually clears
    the feed. Against a relay whose steady state is mostly 304s (§6.2), a
    feed whose *vendor data* is merely quiet for five minutes would be
@@ -600,12 +725,12 @@ GET /metrics                   ← ingester keeps Prometheus metrics
 - **`503` also when the cache has gone stale**: once the last successful
   vendor fetch for a (feed, kind) is older than the staleness threshold
   (aligned with the servers' `staleFeedThreshold`, 5 minutes,
-  `realtime.go:34`), the relay stops serving the bytes as fresh. This rule
+  `realtime.go:144`), the relay stops serving the bytes as fresh. This rule
   is load-bearing, not defensive garnish: without it, a vendor outage is
   invisible to servers — they keep receiving 200/304, `lastSuccessfulFetch`
-  keeps resetting (`realtime.go:783-793`), the 5-minute circuit breaker
-  (`realtime.go:802-807`) never fires, and stale trip updates and alerts —
-  which, unlike vehicles, have no per-entity expiry (`realtime.go:317-319`)
+  keeps resetting (`realtime.go:1468-1479`), the 5-minute circuit breaker
+  (`realtime.go:1487-1494`) never fires, and stale trip updates and alerts —
+  which, unlike vehicles, have no per-entity expiry (`realtime.go:319-322`)
   — would serve indefinitely. With §6.1's `X-Maglev-Fetched-At` clock
   anchoring as the primary staleness signal, this 503 rule is the
   defense-in-depth layer that keeps even a misbehaving server honest.
@@ -639,7 +764,7 @@ GET /metrics                   ← ingester keeps Prometheus metrics
 - The internal listener is a hardened `http.Server`, not a bare mux: the
   same timeout/limit settings as the API server (`ReadTimeout`,
   `WriteTimeout`, `IdleTimeout`, `MaxHeaderBytes` —
-  `cmd/api/app.go:199-207`) plus, at minimum, the recovery,
+  `cmd/api/app.go:216-224`) plus, at minimum, the recovery,
   request-logging, and size-limit middleware. An unhardened internal port
   would be the softest DoS target in the deployment, and a panic here
   crashes the singleton writer.
@@ -648,21 +773,21 @@ GET /metrics                   ← ingester keeps Prometheus metrics
   verbatim, and content-sniffing is the failure mode if a relay URL ever
   lands in a browser.
 - The relay's raw-byte fetch restates the 25MB response cap. The existing
-  guard lives inside `loadRealtimeData` (`realtime.go:228-236`), which
+  guard lives inside `loadRealtimeData` (`realtime.go:481-488`), which
   parses — the relay doesn't call it, so the new fetch function applies
   the same `io.LimitReader` bound, post-gzip-decompression as today.
   Cache memory is thereby bounded at 25MB × 3 kinds × feed count.
 - `/internal/status.json` has a **defined schema** precisely because raw
   error strings leak: fetch errors in this codebase embed the full source
-  URL (`realtime.go:225`), and URL-embedded keys are real (§6.3). Per
+  URL (`realtime.go:478`), and URL-embedded keys are real (§6.3). Per
   (feed, kind): feed ID, last-success timestamp, consecutive-error count,
   and an error *class* (HTTP status / timeout / parse) — never raw error
   strings, URLs, credentials, or DSNs.
 - `/metrics` is unauthenticated — Prometheus scrape configs can't send
   arbitrary custom headers, and today's API-server `/metrics` is likewise
-  open (`cmd/api/app.go:165-167`) — relying on the same network isolation
+  open (`cmd/api/app.go:181-183`) — relying on the same network isolation
   as the rest of the port. Metric labels are feed IDs, never URLs (true of
-  the existing metrics, `realtime.go:780`; keep it that way).
+  the existing metrics, `realtime.go:1465`; keep it that way).
 - The relay listens on the ingester's single configured port; there is no
   second listener. `role=all` does not register these routes at all.
 
@@ -710,12 +835,12 @@ A `--dump-config` run shows what the process actually uses.
 
 `role` itself is validated: any value other than the three names fails
 config load, mirroring the `Env` validation pattern
-(`json_config.go:99-106`). A typo must not silently default to `all` —
+(`json_config.go:123-130`). A typo must not silently default to `all` —
 that would put a second *writer* in the fleet, the exact operator error
 §3 declares unarbitratable. Cheap to validate, expensive to discover.
 
 Secrets follow the existing env-override pattern
-(`json_config.go:382-442`, which already does this for API keys and feed
+(`json_config.go:406-473`, which already does this for API keys and feed
 auth values): `MAGLEV_INTERNAL_API_KEY` and `MAGLEV_DATABASE_DSN` override
 the file values, so the fleet-shared config file can omit secrets
 entirely. Because `internal-api-key` is a list, its env form is defined
@@ -725,7 +850,7 @@ with a rotation test covering mixed file + env configuration. Config files that 
 `docker-compose.scaled.yml` demonstrates env/secret injection rather than
 baked-in values. One inherited gap gets fixed on the way: `--dump-config`
 redacts header values but prints RT feed URLs verbatim
-(`cmd/api/app.go:323-328`), including any embedded `?key=` credentials —
+(`cmd/api/app.go:346-348`), including any embedded `?key=` credentials —
 PR 1 extends redaction to URL query strings, and §11 tests it.
 
 `config.schema.json`, `config.example.json`, and a new
@@ -744,11 +869,13 @@ already-proven process split.
 | PR | Scope | Key files |
 |---|---|---|
 | **1. Role + database config plumbing** (no behavior change) | Parse/validate `role` (strict three-value check), `database.*`, `ingester-url`, `internal-api-key` (list); env overrides `MAGLEV_INTERNAL_API_KEY`/`MAGLEV_DATABASE_DSN`; extend `--dump-config` redaction to URL query strings (§7). `role` defaults to `all`; everything behaves identically. | `internal/appconf/json_config.go`, `internal/gtfs/config.go`, `cmd/api/main.go`, `cmd/api/app.go`, `config.schema.json` |
-| **2. Ingester role** | `role=ingester`: run static load/refresh loops + hardened healthz/status/metrics listener (§6.2); skip REST API and webui registration. `role=server`: skip `ReloadStatic`-driven import; patient wait-for-`import_metadata` startup (§3); read-only DB open — a real `gtfsdb` change, since `createDB` applies write PRAGMAs and DDL on every open (`helpers.go:135-161`). Extract the post-import tail of `ReloadStatic` into a shared `refreshDerivedState`; move the `import_metadata` hash write to after direction precompute, still-written-on-precompute-error (§5.2); make the periodic-reload timeout configurable, default none (§3); add `busy_timeout` + post-import `wal_checkpoint(TRUNCATE)` (§3.1). New goroutines follow the existing `shutdownChan` + `WaitGroup` pattern; ingester shutdown drains the listener before stopping fetch loops, mirroring `Run`'s ordering (`cmd/api/app.go:254-273`). Per CONTRIBUTING's size guidance this lands as 2–3 stacked PRs: the `refreshDerivedState` + hash-reorder refactor first (self-contained, independently testable), then the role split, then read-only open. | `cmd/api/main.go`, `internal/gtfs/gtfs_manager.go`, `internal/gtfs/static.go`, `gtfsdb/helpers.go` |
-| **3. Server dataset watcher** | Jittered, configurable `import_metadata` poll (`dataset-watch-interval`, §5.3) → `refreshDerivedState` on hash change; runs on the `shutdownChan` + `WaitGroup` pattern with a per-iteration context timeout, like `updateStaticGTFS` (`context.Background()` is legitimate here per CONTRIBUTING — no request behind it). Test: two clients on one WAL SQLite file; writer imports a second fixture; reader converges without restart. That test conflicts with today's test-env guard — `createDB` rejects every non-`:memory:` path when `Env == Test` (`helpers.go:136-138`) — so this PR relaxes the guard to also accept paths under the test's temp directory (`t.TempDir()`), keeping the original protection against tests touching real DB files. | `internal/gtfs/static.go`, `gtfsdb/helpers.go`, tests |
-| **4. RT relay** | Ingester: byte-cache fetch loop + `/internal/rt/*` endpoints (ETag/304, 503 before first fetch and on stale cache, hash-then-compare key auth, nosniff/content-type, 25MB fetch cap — §6.2). The byte cache is its own type with its own mutex — not new fields on `Manager`, which already carries a documented two-lock ordering policy (`gtfs_manager.go:35-40`); the cache type is the seam between the `internal/gtfs` fetch loop and the HTTP handlers. Server: relay URL derivation, three-outcome conditional fetch, and the `updateFeedRealtime`/`pollFeed` success-bookkeeping change with `X-Maglev-Fetched-At` clock anchoring (§6.1); merge/rebuild untouched. Test: a feed returning only 304s for longer than `staleFeedThreshold` retains its data and stays at base poll interval. | new `internal/gtfs/rt_relay.go`, `internal/restapi/` internal routes, `internal/gtfs/config.go`, `internal/gtfs/realtime.go` (fetch + poll bookkeeping) |
-| **5. Postgres engine** | Prep PR: mechanical `?`→named-param conversion of `query.sql` (no behavior change; doubles as the §4.2 decision-gate spike). Then: PG engine block generating `gtfsdb/pg` (`sql_package: "database/sql"`) via `pgx/v5/stdlib`; `Store` interface over the existing `gtfsdb` types + generated conversion adapter (compile-enforced schema parity); `schema_postgres.sql` + startup DDL + two-role GRANT setup (§4.1); per-engine forks for the dialect escapes (`INSERT OR REPLACE`/`OR IGNORE`, `strftime`, scalar `MAX`→`GREATEST`, full audit of `query.sql` + `helpers.go`); `fts_queries_postgres.go`, `stops_spatial_postgres.go`; engine-aware batch size + placeholder emission in the batch builders; engine-aware test-env guard (`helpers.go:136-138` rejects non-`:memory:` paths when `Env == Test`). Lands as 3–4 stacked PRs (named-param prep / engine block + adapter / schema + DDL / FTS + spatial). | `gtfsdb/*` |
-| **6. Equivalence CI + load tests** | CI job: full `internal/restapi` handler suite against dockerized Postgres (same fixtures, byte-identical JSON assertions per §4.3). k6 scenario for the split topology; document results at Puget Sound-scale data. | `.github/workflows/*`, `loadtest/` |
+| **2. Ingester role** | `role=ingester`: run static load/refresh loops + hardened healthz/status/metrics listener (§6.2); skip REST API and webui registration. `role=server`: skip `ReloadStatic`-driven import; patient wait-for-`import_metadata` startup (§3); read-only DB open — a real `gtfsdb` change, since `createDB` applies write PRAGMAs and DDL on every open (`helpers.go:134-162`). Extract the post-import tail of `ReloadStatic` into a shared `refreshDerivedState`; move the `import_metadata` hash write to after direction precompute, still-written-on-precompute-error (§5.2); make the periodic-reload timeout configurable, default none (§3); add `busy_timeout` + post-import `wal_checkpoint(TRUNCATE)` (§3.1). New goroutines follow the existing `shutdownChan` + `WaitGroup` pattern; ingester shutdown drains the listener before stopping fetch loops, mirroring `Run`'s ordering (`cmd/api/app.go:267-292`). Per CONTRIBUTING's size guidance this lands as 2–3 stacked PRs: the `refreshDerivedState` + hash-reorder refactor first (self-contained, independently testable), then the role split, then read-only open. | `cmd/api/main.go`, `internal/gtfs/gtfs_manager.go`, `internal/gtfs/static.go`, `gtfsdb/helpers.go` |
+| **3. Server dataset watcher** | Jittered, configurable `import_metadata` poll (`dataset-watch-interval`, §5.3) → `refreshDerivedState` on hash change; runs on the `shutdownChan` + `WaitGroup` pattern with a per-iteration context timeout, like `updateStaticGTFS` (`context.Background()` is legitimate here per CONTRIBUTING — no request behind it). Test: two clients on one WAL SQLite file; writer imports a second fixture; reader converges without restart. That test conflicts with today's test-env guard — `createDB` rejects every non-`:memory:` path when `Env == Test` (`helpers.go:135-137`) — so this PR relaxes the guard to also accept paths under the test's temp directory (`t.TempDir()`), keeping the original protection against tests touching real DB files. | `internal/gtfs/static.go`, `gtfsdb/helpers.go`, tests |
+| **4. RT relay** | Ingester: byte-cache fetch loop + `/internal/rt/*` endpoints (ETag/304, 503 before first fetch and on stale cache, hash-then-compare key auth, nosniff/content-type, 25MB fetch cap — §6.2). The byte cache is its own type with its own mutex — not new fields on `Manager`, which already carries a documented two-lock ordering policy (`gtfs_manager.go:36-41`); the cache type is the seam between the `internal/gtfs` fetch loop and the HTTP handlers. Server: relay URL derivation, three-outcome conditional fetch, and the `updateFeedRealtime`/`pollFeed` success-bookkeeping change with `X-Maglev-Fetched-At` clock anchoring (§6.1); merge/rebuild untouched. Test: a feed returning only 304s for longer than `staleFeedThreshold` retains its data and stays at base poll interval. | new `internal/gtfs/rt_relay.go`, `internal/restapi/` internal routes, `internal/gtfs/config.go`, `internal/gtfs/realtime.go` (fetch + poll bookkeeping) |
+| **5a. Engine-neutral caller surface** (SQLite only, no behavior change) | Remove each caller dependency that §2 lists. Add structured search requests for routes and stops, and move FTS5 syntax building and the stop-search retry into `gtfsdb`. Add `Client.Ping` and `Client.Stats`, and change the health handler and the DB metrics collector to use them. Move the direction precompute `UPDATE` into `query.sql`. Existing search tests pin the behavior. These changes are worth doing without Postgres. Split into 2–3 PRs: search, then handle access, then direction write. | `internal/restapi/search_stops_handler.go`, `internal/gtfs/route_search.go`, `internal/gtfs/direction_precomputer.go`, `internal/restapi/health_handler.go`, `cmd/api/app.go`, `gtfsdb/*` |
+| **5b. SQLite engine adapter** (SQLite only, no behavior change) | Put the §4.2 adapter responsibilities behind one internal interface, with SQLite as the only implementation: connection setup, schema application, search, spatial, bulk insert, error classification, schema inspection. `fts_queries.go` and `stops_rtree.go` move behind it. Add a check that fails when a package outside `gtfsdb` imports a driver package or uses `Client.DB` (a `go vet` analyzer or a test that reads the import graph). | `gtfsdb/*` |
+| **5. Postgres engine** | Starts after 5a and 5b. Prep PR: mechanical `?`→named-param conversion of `query.sql` (no behavior change; doubles as the §4.2 decision-gate spike). Then: PG engine block generating `gtfsdb/pg` (`sql_package: "database/sql"`) via `pgx/v5/stdlib`; `Store` interface over the existing `gtfsdb` types + generated conversion adapter (compile-enforced schema parity); `schema_postgres.sql` + startup DDL + two-role GRANT setup (§4.1); per-engine forks for the dialect escapes (`INSERT OR REPLACE`/`OR IGNORE`, `strftime`, scalar `MAX`→`GREATEST`, `CAST AS INTEGER`→`BIGINT`, `EXISTS` scans, full audit of `query.sql` + `helpers.go`); `COLLATE "C"` on every `TEXT` column; `fts_queries_postgres.go`, `stops_spatial_postgres.go` as the Postgres adapter; `COPY` bulk import for the four large tables (§4.2); engine-aware batch size + placeholder emission in the batch builders; engine-aware test-env guard (`helpers.go:135-137` rejects non-`:memory:` paths when `Env == Test`). Lands as 3–4 stacked PRs (named-param prep / engine block + adapter / schema + DDL / FTS + spatial). | `gtfsdb/*` |
+| **6. Equivalence CI + load tests** | CI has no Postgres service today, so this PR adds one. The 13 test files that write raw SQL stay SQLite-only or move to engine-neutral fixture helpers. CI job: full `internal/restapi` handler suite against dockerized Postgres (same fixtures, byte-identical JSON assertions per §4.3). k6 scenario for the split topology; document results at Puget Sound-scale data. | `.github/workflows/*`, `loadtest/` |
 
 Makefile additions: `make test-postgres` (spins up a disposable Postgres via
 Docker, runs the suite with `MAGLEV_TEST_DATABASE_DSN` set), used by the CI
@@ -764,7 +891,7 @@ job and available locally.
   future work.
 - **Postgres schema migrations.** v1 DDL is create-only (`IF NOT EXISTS`,
   applied idempotently at ingester startup, mirroring
-  `performDatabaseMigration`, `helpers.go:163-176`). SQLite sidesteps
+  `performDatabaseMigration`, `helpers.go:164-176`). SQLite sidesteps
   schema evolution because the daily import rewrites *data*, not schema; a
   future `ALTER TABLE` on a live Postgres deployment needs a real
   (additive, ingester-applied) migration step. Deferred until the first
@@ -786,7 +913,10 @@ job and available locally.
   rate. Documented; a shared limiter (or LB-level limiting) is out of scope.
 - **Versioned-schema cutover** (§5.2) if single-transaction imports bloat at
   NYC scale.
-- **pgx `COPY` bulk import** as an optimization over multi-row INSERTs.
+- **Postgres `COPY` for the small tables** (agencies, routes, calendar,
+  calendar dates, frequencies). v1 uses `COPY` for the four large tables
+  only (§4.2). The small tables keep their current statements until
+  profiling shows a need.
 - **Shared RT store (Redis/parsed-state-in-PG).** The relay keeps vendor
   load at 1× and required no changes to the most concurrency-sensitive code
   in the repo (`realtime.go`); a shared parsed store buys cross-node RT
@@ -816,6 +946,18 @@ job and available locally.
   namespaced-ID import rewrite before writing Postgres-specific fixtures or
   golden files, so the equivalence suite (PR 6) is built against the final
   ID spelling and isn't churned twice.
+- PR 5a and PR 5b do not depend on PRs 1–4. They can land at any time.
+  But they change `gtfsdb/helpers.go`, `gtfsdb/client.go` and the import
+  path. Two other efforts change the same files:
+  - The streaming static import stack (#1662–#1677) rewrites
+    `StoreGtfsData` and the bulk insert functions.
+  - Multi-agency Phase B (namespaced storage for one feed) changes the
+    import and the handlers that read IDs.
+
+  Land PR 5b after #1677 merges. Otherwise the adapter's bulk insert
+  interface is designed against an import path that is about to change.
+  PR 5a touches search and handle access only, so it can land before
+  both.
 - The multi-agency spec's combined-hash change detection (§4.4 there) is
   exactly what §5.3's watcher observes — the two designs meet at
   `import_metadata` and agree.
@@ -839,6 +981,12 @@ Run before calling the feature done:
       caveat, §3.1) and record the observed behavior.
 - [ ] Postgres: full handler test suite green with byte-identical JSON
       (§4.3's two sanctioned divergences only).
+- [ ] No package outside `gtfsdb` imports a driver package, uses
+      `Client.DB`, builds search syntax, or reads DB error text (§4.2).
+      The PR 5b check enforces this in CI.
+- [ ] A Postgres database created with a non-`C` locale (for example
+      `en_US.UTF-8`) returns rows in the same order as SQLite (§4.2,
+      `COLLATE "C"`).
 - [ ] Import a new dataset while servers sustain load (k6): zero 5xx;
       statement-level consistency holds (no query observes a half-imported
       table); ETag and dataset flip fleet-wide within one watcher interval
