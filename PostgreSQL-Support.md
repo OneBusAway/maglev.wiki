@@ -1,8 +1,5 @@
 # Horizontal Scalability: Split Ingestion, PostgreSQL, and Shared Storage
 
-> This document is mirrored to the wiki page `PostgreSQL-Support` (see
-> `docs/AGENTS.md`). Edit this file first. Then copy it to the wiki.
-
 ## 1. Goal, in one paragraph
 
 Maglev today is a single process that ingests GTFS data, holds it in a local
@@ -18,8 +15,8 @@ scale reads via replicas; and (c) an ingester-hosted GTFS-RT relay so a fleet
 of servers generates one vendor fetch per feed instead of N.
 
 This work composes with the planned ingestion overhaul in
-`docs/multi-agency-static-feeds-spec.md` (multi-feed merge + stop
-consolidation): that pipeline lives in `internal/gtfs`'s load path, and the
+[Multi-Agency-Static-Feeds-Stop-Consolidation](Multi-Agency-Static-Feeds-Stop-Consolidation)
+(multi-feed merge + stop consolidation): that pipeline lives in `internal/gtfs`'s load path, and the
 ingester role is simply its new caller. Neither spec blocks the other; §10
 covers sequencing.
 
