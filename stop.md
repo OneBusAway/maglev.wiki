@@ -88,6 +88,8 @@ When an exception is caught, `ExceptionInterceptor.getExceptionAsResponseBean` (
 
 ## Implementation Decisions
 
+**Absorbed stop IDs (stop consolidation).** Matches legacy. When a stop consolidation file absorbs the requested stop, the endpoint returns the kept stop. The requested ID must match the absorbed token of the file, agency included. The response names the kept stop by the agency of its token, not by the agency of the routes that serve it. In production, `stop/29_40` returns `1_16140`. An absorbed stop whose kept stop is not stored returns 404. See [Multi-Feed Static GTFS Loading and Stop Consolidation §9.4](Multi-Agency-Static-Feeds-Stop-Consolidation#94-behavior-compared-with-java).
+
 **Standardized stop records (SD-STOP-01 / SD-STOP-02).**
 
 Primary and parent-reference stop records follow [[Stop-Records]]: absent/empty codes fall back to the raw entity ID, non-empty codes are preserved verbatim rather than Java-trimmed, and parent references are full records including their own route lists. See the shared page for Java citations, rationale, and client impact. This specifies intended behavior, not implementation coverage.

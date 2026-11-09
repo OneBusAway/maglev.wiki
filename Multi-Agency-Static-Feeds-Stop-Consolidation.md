@@ -526,6 +526,60 @@ production, `stop/29_40` returns `1_16140`. Other endpoints return 404 for
 the absorbed ID. Realtime translates absorbed stop IDs (§8). The loaded file
 is part of the dataset fingerprint (§6).
 
+### 9.4 Behavior compared with Java
+
+This table records each case. It was moved here from the
+`docs/stop-consolidation-plan.md` file of the consolidation stack. The
+maintainer agreed the cases on 2026-10-23. Production Puget Sound
+(`api.pugetsound.onebusaway.org`) confirms each case that the API shows.
+
+| Case | Java | Maglev |
+|---|---|---|
+| File parsing | `EntityReplacementStrategyFactory` | The same, quirk for quirk. Tests compare against the output of Java. |
+| Token without `_` | The whole file fails. | The import fails. The previous database continues to serve. |
+| Stop absorbed twice | The later line wins, with no message. | The later line wins. Warning. |
+| Absorbed stop not loaded | No effect. | No effect. Warning. |
+| Kept stop not stored (missing, or absorbed too) | The absorbed stop is removed. Its stop times point at nothing, and `StopTimeEntriesFactory` drops them. | The same. Warning. |
+| Trip with fewer than 2 stop times | `TripEntriesFactory` drops the trip ("missing stops!"). | The same. |
+| Children of an absorbed station | `parent_station` is not changed. | The children point at the kept stop, or at no parent. **Decision.** |
+| `stop/{absorbed}` | Returns the kept stop. | The same. The requested ID must match the absorbed token of the file, agency included. The response names the kept stop by the agency of its token. |
+| Other endpoints with `{absorbed}` | Not found. `arrivals-and-departures-for-stop` returns 404. `schedule-for-stop` returns 200 with body `null`. | Treated as a missing stop (404). |
+| Realtime trip updates | Translated only for sources with `ConsolidatedStopsModificationStrategy`. | Translated when a file is configured. **Decision.** |
+| Realtime alerts | Always translated. | Always translated. |
+| `stop-ids-for-agency` | Lists a stop only under its own prefix agency. | Phase B. Maglev today lists a stop under each agency that serves it. |
+
+Production evidence:
+
+- `stop/29_40` returns `1_16140`. The routes of `1_16140` include `29_130`.
+- `1_16140` is in `stop-ids-for-agency/1`. It is not in `/29`.
+- `29_759` is gone. The Community Transit feed has it, but its kept stop
+  `1_5419` does not exist.
+- Community Transit trips at `1_16140` show `predicted: true`.
+
+**Which agency a token uses.** Java names each stop in a feed after the
+default agency of the feed: the configured `defaultAgencyId`, else the
+first row of `agency.txt`. It does not use the agency of the routes that
+serve the stop. Until multi-feed loading lands, Maglev uses the first row
+of `agency.txt`. Thus, with one feed loaded, a line that names the stops of
+a different feed has no effect. The exception: if a stop of the loaded feed
+is absorbed into a stop of a feed that is not loaded, the absorbed stop is
+dropped. For example, `29_556 1_2208` drops `1_2208` from a server that
+loads only Metro. Java does the same. The warnings name each such line. Do
+not use a region-wide file with only some of its feeds.
+
+**Open items.**
+
+- Agencies without `agency_id`: go-gtfs names them `<name>_id`. What Java
+  names them is not known yet. The name matters for the agency of a token.
+- Character set: Java reads the file in the default charset of the JVM and
+  keeps a UTF-8 byte order mark as part of the first token. Maglev reads
+  UTF-8 and also keeps the mark. This matches Java on a UTF-8 JVM.
+- Gzip: Java decompresses local `.gz` files. Maglev does not.
+- Production trip-update setting: it is not known whether production
+  configures `ConsolidatedStopsModificationStrategy`. The predictions at
+  `1_16140` can also come from delay carried over from other stops of the
+  trip.
+
 ---
 
 ## 10. Implementation plan
@@ -606,7 +660,7 @@ do not change for a single-agency feed.
 3. Drop short trips (#1777, #1808).
 4. Add the `stop/{id}` alias (#1778) and the realtime translation (#1779).
 5. Check production: `stop/29_40` returns `1_16140`, and the absorbed-stop
-   probes in the stop-consolidation plan give the same results.
+   probes in §9.4 give the same results.
 
 ### Phase E: documentation
 
