@@ -114,6 +114,10 @@ Trade-off: this is new behavior with no Java precedent to verify against. A clie
 
 Fallback: if this proves disruptive to clients expecting Java's undifferentiated behavior, revert to routing `exact_times=1` trips into `scheduleFrequencies` alongside `exact_times=0` trips, matching Java exactly.
 
+**Trips with fewer than two stop times are dropped at import (matches legacy).**
+
+Java's bundle builder drops each trip that has fewer than two stop times. It logs "missing stops!" and does not store the trip. [(TripEntriesFactory)](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation-builder/src/main/java/org/onebusaway/transit_data_federation/bundle/tasks/transit_graph/TripEntriesFactory.java#L241-L244) Maglev does the same thing when it validates the feed at import. Thus, a trip that has one stop time in the feed does not appear in `scheduleStopTimes` or `scheduleFrequencies`. Earlier Maglev versions dropped only trips with no stop times. They kept and served a trip with one stop time.
+
 ## Open Questions
 
 None. All behaviour was determined by static analysis of the full call chain and confirmed by runtime queries.

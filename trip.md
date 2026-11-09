@@ -80,6 +80,12 @@ When the path segment `{id}` contains no underscore character, [`AgencyAndIdLibr
 
 [`BeanFactoryV2.getTrip`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-api-core/src/main/java/org/onebusaway/api/model/transit/BeanFactoryV2.java#L506) never calls `bean.setTimeZone()`, even though `TripV2Bean` declares a `timeZone` field and the internal `TripBean` model has no timezone source. The field is serialised as an empty string in every response.
 
+## Implementation Decisions
+
+**Trips with fewer than two stop times are dropped at import (matches legacy).**
+
+Java's bundle builder drops each trip that has fewer than two stop times. It logs "missing stops!" and does not store the trip. [(TripEntriesFactory)](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation-builder/src/main/java/org/onebusaway/transit_data_federation/bundle/tasks/transit_graph/TripEntriesFactory.java#L241-L244) Maglev does the same thing when it validates the feed at import. Thus, this endpoint returns HTTP 404 for a trip that has one stop time in the feed. Earlier Maglev versions dropped only trips with no stop times. They kept and served a trip with one stop time.
+
 ## Request Parameters
 
 ```json

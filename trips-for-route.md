@@ -177,6 +177,10 @@ If this is reconsidered in the future, the fallback is Java's behaviour — alwa
 
 ---
 
+**Trips with fewer than two stop times are dropped at import (matches legacy).**
+
+Java's bundle builder drops each trip that has fewer than two stop times. It logs "missing stops!" and does not store the trip. [(TripEntriesFactory)](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation-builder/src/main/java/org/onebusaway/transit_data_federation/bundle/tasks/transit_graph/TripEntriesFactory.java#L241-L244) Maglev does the same thing when it validates the feed at import. Thus, a trip that has one stop time in the feed does not appear in `data.list` or in `data.references.trips`. Earlier Maglev versions dropped only trips with no stop times. They kept and served a trip with one stop time.
+
 ## Open Questions
 
 None. All behaviours were resolved by static analysis of the call chain and confirmed against the running server.
