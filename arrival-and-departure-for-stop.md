@@ -136,6 +136,10 @@ The legacy implementation returns HTTP 200 with a null body when the stop ID or 
 
 Java does not check the format of `tripId`. A value that is not in `{agencyId}_{tripId}` form, such as `tripId=invalid`, cannot be resolved, so Java returns HTTP 200 with the body `null`, as it does for an unknown trip. Maglev returns HTTP 400 with `data.fieldErrors.tripId` set to `invalid format: <value>`. Maglev checks the format after the required-field checks for `tripId` and `serviceDate` and before it looks up the stop, so the 400 is returned even when the stop ID is unknown. The field key was corrected from `id` to `tripId` in [#1997](https://github.com/OneBusAway/maglev/pull/1997).
 
+**`minutesBefore` and `minutesAfter` are validated although Java ignores them (deviates from legacy).**
+
+Java's `ArrivalAndDepartureForStopAction` has no `minutesBefore` or `minutesAfter` parameter. It ignores any value and returns HTTP 200, for example `minutesAfter=abc` or `minutesAfter=2147483648`. Maglev parses both parameters and returns HTTP 400 with a `data.fieldErrors` entry for the parameter for a value that is not an integer or is outside the signed 32-bit range ("must be a valid integer"), and for a negative value ("must be a non-negative integer"). The values do not change the response. Out-of-range rejection was introduced in [#1998](https://github.com/OneBusAway/maglev/pull/1998). The non-integer and negative checks were already in place.
+
 ---
 
 **Situation IDs use idempotent agency-prefixing, not Java's unconditional prefixing.**
