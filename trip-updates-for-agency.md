@@ -183,7 +183,11 @@ Ingestion already resolves each trip's agency: through its `route_id`, or throug
 
 **Only the latest fetch is published.**
 
-Each feed's trip updates are replaced on every successful fetch (`feedTrips`), so a trip the agency stopped predicting disappears on the next refresh. There is no age filter beyond that, and no equivalent of Java's stale-vehicle trip updates.
+Each feed's trip updates are replaced on every successful fetch (`feedTrips`), so a trip the agency stopped predicting disappears on the next refresh. Apart from the age-out below, there is no age filter, and no equivalent of Java's stale-vehicle trip updates.
+
+**Trip updates are cleared after five minutes of failed trip-updates fetches (deviates from legacy).**
+
+Java substitutes an empty `FeedMessage` when a GTFS-RT URL fails to load ([`GtfsRealtimeSource.java#L1266-L1269`](https://github.com/OneBusAway/onebusaway-application-modules/blob/919e6d02118c8f68bab023ca9581832667a2adf1/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/realtime/gtfs_realtime/GtfsRealtimeSource.java#L1266-L1269)). It processes that empty feed like a successful one, so it receives no trip updates from the next refresh onward. Maglev keeps a feed's last good trip updates while its trip-updates URL fails. It clears them when no trip-updates fetch has succeeded for `staleFeedThreshold` (5 minutes), even while the same feed's vehicle-positions or service-alerts URL still succeeds. A short outage does not blank predictions, and a long one can't republish old predictions forever. A trip-updates URL that keeps succeeding with an unchanged payload is not aged out ([#2022](https://github.com/OneBusAway/maglev/issues/2022)). Introduced in [#1980](https://github.com/OneBusAway/maglev/pull/1980).
 
 **Entity IDs are stable and unique.**
 
