@@ -132,6 +132,10 @@ Queried-stop, status-stop, and parent references follow [[Stop-Records]], includ
 
 The legacy implementation returns HTTP 200 with a null body when the stop ID or trip ID cannot be resolved (see [Suspected Defects](#suspected-defects)). Maglev intentionally corrects this: an unknown stop or trip ID returns HTTP 404 with a standard error envelope, consistent with the treatment of other unknown entity IDs across the API.
 
+**Malformed `tripId` returns HTTP 400 (deviates from legacy).**
+
+Java does not check the format of `tripId`. A value that is not in `{agencyId}_{tripId}` form, such as `tripId=invalid`, cannot be resolved, so Java returns HTTP 200 with the body `null`, as it does for an unknown trip. Maglev returns HTTP 400 with `data.fieldErrors.tripId` set to `invalid format: <value>`. Maglev checks the format after the required-field checks for `tripId` and `serviceDate` and before it looks up the stop, so the 400 is returned even when the stop ID is unknown. The field key was corrected from `id` to `tripId` in [#1997](https://github.com/OneBusAway/maglev/pull/1997).
+
 ---
 
 **Situation IDs use idempotent agency-prefixing, not Java's unconditional prefixing.**
