@@ -88,6 +88,10 @@ None identified.
 
 ## Implementation Decisions
 
+**Trip-specific cancellation in trip status (PR #1947 / SD-02; deviates from legacy).**
+
+Java can carry the first update's cancellation across a shared vehicle record. Maglev's approved intended contract resolves cancellation for `tripStatus.activeTripId`, not another trip sharing its block or vehicle. A scheduled active trip must not lose its vehicle/predictions solely because another trip was canceled. Implementation remains required in PR #1947 at `24f3626`. See [trip-details § Implementation Decisions](trip-details.md#implementation-decisions) for Java citations, rationale, and trade-offs. This does not change vehicle-list membership, the outer vehicle `status`, or status-object omission rules.
+
 **Standardized stop records (SD-STOP-01 / SD-STOP-02).**
 
 Status-stop and parent references follow [[Stop-Records]], including raw-entity-ID fallback for missing/empty codes and full parent-station references when references are enabled. Empty-code fallback matches Java; preserving non-empty codes verbatim instead of trimming and returning full parent records are deliberate shared deviations. See the shared page for citations, rationale, and client impact. This is the intended contract, not implementation coverage.
@@ -360,7 +364,7 @@ Each element describes one tracked vehicle.
 
 **`data.list[].tripStatus.phase`** — Operational phase string (same vocabulary as the outer `phase` field).
 
-**`data.list[].tripStatus.status`** — Scheduling status string.
+**`data.list[].tripStatus.status`** — Scheduling status string. Java can inherit cancellation from the first update in its shared vehicle record. Maglev's intended contract uses `"CANCELED"` only for cancellation of `tripStatus.activeTripId`, not another trip sharing its block; see [Implementation Decisions](#implementation-decisions).
 
 **`data.list[].tripStatus.predicted`** — `true` when real-time GPS or prediction data was used to derive this status; `false` when the position and timing are estimated from the static schedule only.
 

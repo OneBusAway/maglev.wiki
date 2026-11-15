@@ -131,6 +131,10 @@ This does not affect REST API serialisation (the `predictedDepartureTime` field 
 
 ## Implementation Decisions
 
+**Trip-specific cancellation (PR #1947 / SD-02; deviates from legacy).**
+
+Java can carry the first update's cancellation across a shared vehicle record. Maglev's approved intended contract instead cancels only the affected trip: another scheduled trip on the same block must not inherit canceled status or lose its vehicle/predictions solely for that reason. Arrival cancellation concerns the arrival's trip; `tripStatus.status` concerns `tripStatus.activeTripId`. Implementation remains required in PR #1947 at `24f3626`. See [trip-details § Implementation Decisions](trip-details.md#implementation-decisions) for Java citations, rationale, and trade-offs. Whether canceled rows remain listed is a separate pending decision (SD-03), unchanged here.
+
 **Datetime `time` values are read in the stop agency's timezone (deviates from legacy).**
 
 Java parses a `yyyy-MM-dd_HH-mm-ss` value with `DateTimeConverter`, which uses the JVM's default timezone. Maglev reads the value in the timezone of the stop's agency; arrivals-and-departures-for-location uses the fallback agency's timezone. When the server runs in the agency's timezone, as Puget Sound does, the results are the same. Epoch-millisecond values are absolute in both servers. Introduced in [#1828](https://github.com/OneBusAway/maglev/pull/1828), as agreed on #724.
@@ -410,7 +414,7 @@ Maglev stop references follow [[Stop-Records]], including code fallback and full
 
 **`frequency`** — Present only for frequency-based (headway-based) trips. Describes the repeating schedule: the time window over which the service runs and the headway in seconds. `null` for regular timetabled trips.
 
-**`status`** — Textual status of this arrival. `"default"` for a normal scheduled or real-time trip; `"CANCELED"` when the trip has been cancelled via real-time data. Other values may appear for agency-specific status extensions.
+**`status`** — Textual status of this arrival. `"default"` for a normal scheduled or real-time trip; `"CANCELED"` when the trip has been cancelled via real-time data. Other values may appear for agency-specific status extensions. Maglev's intended cancellation scope is this arrival's trip, not every trip on its block; Java's shared-record propagation differs. See [Implementation Decisions](#implementation-decisions).
 
 **`predicted`** — `true` when real-time GPS data was used to compute the predicted times; `false` when times are derived from the static schedule.
 
@@ -495,7 +499,7 @@ Maglev stop references follow [[Stop-Records]], including code fallback and full
 
 **`tripStatus.phase`** — Operational phase of the vehicle (e.g. `"in_progress"`, `"layover_before"`). Empty string when not available.
 
-**`tripStatus.status`** — High-level status string for the trip (e.g. `"default"`, `"CANCELED"`).
+**`tripStatus.status`** — High-level status string for the active trip (e.g. `"default"`, `"CANCELED"`). Maglev's intended contract scopes cancellation to `tripStatus.activeTripId`, which may differ from the arrival's `tripId`, rather than inheriting an unrelated first update's cancellation as Java can; see [Implementation Decisions](#implementation-decisions).
 
 **`tripStatus.predicted`** — `true` when real-time GPS data was used; `false` for schedule-derived position.
 

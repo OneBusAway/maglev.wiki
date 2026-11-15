@@ -116,6 +116,10 @@ Class: `BeanFactoryV2`, [`BeanFactoryV2.java#L1318`](https://github.com/OneBusAw
 
 ## Implementation Decisions
 
+**Trip-specific cancellation (PR #1947 / SD-02; deviates from legacy).**
+
+Java can carry the first update's cancellation across a shared vehicle record. Maglev's approved intended contract instead cancels only the affected trip: another scheduled trip on the same block must not inherit canceled status or lose its vehicle/predictions solely for that reason. Arrival cancellation concerns the requested trip; `tripStatus.status` concerns `tripStatus.activeTripId`. Implementation remains required in PR #1947 at `24f3626`. See [trip-details § Implementation Decisions](trip-details.md#implementation-decisions) for Java citations, rationale, and trade-offs. This does not change the endpoint's filtering or status-object omission rules; SD-03 remains unresolved.
+
 **Datetime `time` values are read in the stop agency's timezone (deviates from legacy).**
 
 Java parses a `yyyy-MM-dd_HH-mm-ss` value with `DateTimeConverter`, which uses the JVM's default timezone. Maglev reads the value in the timezone of the stop's agency; arrivals-and-departures-for-location uses the fallback agency's timezone. When the server runs in the agency's timezone, as Puget Sound does, the results are the same. Epoch-millisecond values are absolute in both servers. Introduced in [#1828](https://github.com/OneBusAway/maglev/pull/1828), as agreed on #724.
@@ -364,7 +368,7 @@ Maglev stop references follow [[Stop-Records]], including code fallback and full
 
 **`data.entry.numberOfStopsAway`** — The number of intermediate stops between the vehicle's current next-stop and this stop (not counting the current stop itself). Computed as the difference in block stop-time sequence indices. ([`ArrivalsAndDeparturesBeanServiceImpl.java#L467`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/beans/ArrivalsAndDeparturesBeanServiceImpl.java#L467))
 
-**`data.entry.status`** — A string describing the arrival status. `"default"` in normal operation; `"CANCELED"` for a cancelled trip (only present when the server is configured to expose cancelled trips rather than suppress them).
+**`data.entry.status`** — A string describing the arrival status. `"default"` in normal operation; `"CANCELED"` for a cancelled trip (only present when the server is configured to expose cancelled trips rather than suppress them). Maglev's intended cancellation scope is the requested trip, not every trip on its block; Java's shared-record propagation differs. See [Implementation Decisions](#implementation-decisions).
 
 **`data.entry.occupancyStatus`** — Real-time vehicle occupancy category (e.g. `"MANY_SEATS_AVAILABLE"`, `"STANDING_ROOM_ONLY"`). Empty string when no occupancy data is available.
 
@@ -458,7 +462,7 @@ Maglev stop references follow [[Stop-Records]], including code fallback and full
 
 **`data.entry.tripStatus.phase`** — Operating phase of the vehicle (e.g. in-progress, layover). Empty string when unavailable.
 
-**`data.entry.tripStatus.status`** — Status string for the trip (e.g. `"default"`, `"CANCELED"`).
+**`data.entry.tripStatus.status`** — Status string for the active trip (e.g. `"default"`, `"CANCELED"`). Maglev's intended contract scopes cancellation to `tripStatus.activeTripId`, which may differ from the requested trip, rather than inheriting an unrelated first update's cancellation as Java can; see [Implementation Decisions](#implementation-decisions).
 
 **`data.entry.tripStatus.predicted`** — `true` if the position was computed from real-time GPS data.
 

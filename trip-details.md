@@ -83,7 +83,7 @@ Client sends a GET request to `/api/where/trip-details/{id}.json` with a valid A
       - `lastKnownLocation`: the last GPS-confirmed lat/lon (as opposed to the extrapolated `position`)
       - `lastKnownDistanceAlongTrip` / `lastKnownOrientation`: the last known real-time distance and heading values
       - `phase`: the vehicle's current operating phase (e.g., `in_progress`, `layover_during`, `deadhead_before`)
-      - `status`: a status modifier string, `"default"` under normal operation, `"CANCELED"` if the trip has been cancelled
+      - `status`: a status modifier string, `"default"` under normal operation, `"CANCELED"` if the trip has been cancelled; Java's shared-record propagation and Maglev's intended trip-specific rule differ (see [Implementation Decisions](#implementation-decisions))
       - `vehicleId`: opaque vehicle ID, present when a vehicle is assigned; the prefix need not be the trip's agency (see [[Vehicle-Identifiers]])
       - `occupancyStatus`: occupancy category string (e.g., `MANY_SEATS_AVAILABLE`), present when APC data is available
       - `occupancyCount` / `occupancyCapacity`: raw passenger count and vehicle capacity; `-1` when unavailable
@@ -155,6 +155,18 @@ At [`TripStopTimesBeanServiceImpl.java:109–113`](https://github.com/OneBusAway
 ---
 
 ## Implementation Decisions
+
+**Trip-specific cancellation (PR #1947 / SD-02; deviates from legacy).**
+
+Approved on 2026-11-15. This is the intended Maglev contract; implementation is still required in PR #1947 at revision `24f3626`, not verified coverage.
+
+Java groups named trip updates by vehicle, constructs the block descriptor from the first encountered update (not necessarily the earliest scheduled trip), and copies that descriptor's schedule relationship to the shared vehicle record. A canceled first update can therefore give other trips on that record a canceled status. Sources: [`GtfsRealtimeTripLibrary.java#L316-L329`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/realtime/gtfs_realtime/GtfsRealtimeTripLibrary.java#L316-L329), [`#L1100-L1107`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/realtime/gtfs_realtime/GtfsRealtimeTripLibrary.java#L1100-L1107).
+
+Maglev intentionally scopes cancellation to the individual trip. A `CANCELED` update for trip A must not mark scheduled trip B canceled, or suppress B's vehicle or predictions, solely because A and B share a block or vehicle. This applies to both position-reporting and trip-update-only vehicles. An arrival's cancellation concerns its own trip; an embedded active-trip status concerns `activeTripId`, which may be different. Neither inherits an unrelated first update's cancellation.
+
+A block represents consecutive planned work, not an indivisible cancellation: the return journey can still operate after an outbound journey is canceled. This avoids misleading riders about usable service. Record-wide timing and expiry may remain shared; this decision changes cancellation scope, not those rules. No new response fields or types are required. Client implementations have not been audited for this decision.
+
+This is deliberately not exact Java parity. Reconsidering it would mean explicitly accepting record-wide cancellation and its rider-facing consequences. Whether genuinely canceled arrival rows are listed or hidden is a separate, unresolved decision (SD-03); this entry does not change filtering or status-object omission rules.
 
 **An untracked trip gets a schedule-derived `status` only during its own scheduled span (narrower than legacy).**
 
@@ -498,7 +510,7 @@ Maglev stop references follow [[Stop-Records]], including code fallback and full
 
 **`data.entry.status.phase`** — The vehicle's current phase in its block execution. Values include `in_progress` (serving a trip), `layover_before` / `layover_during` / `layover_after` (waiting at a terminal), `deadhead_before` / `deadhead_during` / `deadhead_after` (non-revenue travel), and `at_base` (at a depot).
 
-**`data.entry.status.status`** — A status modifier. `"default"` under normal operation; `"CANCELED"` when the trip has been cancelled in real time.
+**`data.entry.status.status`** — A status modifier. `"default"` under normal operation; `"CANCELED"` when the trip has been cancelled in real time. Java can inherit cancellation from the first update in the shared vehicle record. Maglev's intended contract instead resolves cancellation for `status.activeTripId`, not another trip sharing the block; see [Implementation Decisions](#implementation-decisions).
 
 **`data.entry.status.predicted`** — `true` if the position and schedule deviation are derived from real-time GPS data; `false` if they are computed from the static timetable.
 

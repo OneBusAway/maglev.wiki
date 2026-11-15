@@ -102,6 +102,10 @@ Lines 270 and 276 of `TripStatusBeanServiceImpl` call `bean.setLastKnownLocation
 
 ## Implementation Decisions
 
+**Trip-specific cancellation (PR #1947 / SD-02; deviates from legacy).**
+
+Java can carry the first update's cancellation across a shared vehicle record. Maglev's approved intended contract resolves cancellation for `status.activeTripId`, not another trip sharing its block or vehicle (including a different outer `tripId` under interlining). A scheduled active trip must not lose its vehicle/predictions solely because another trip was canceled. Implementation remains required in PR #1947 at `24f3626`. See [trip-details § Implementation Decisions](trip-details.md#implementation-decisions) for Java citations, rationale, and trade-offs. This decision does not change filtering or status-object omission rules.
+
 **Standardized stop records (SD-STOP-01 / SD-STOP-02).**
 
 Schedule, status, and parent-stop references follow [[Stop-Records]], including raw-entity-ID fallback for missing/empty codes and full parent-station references when references are enabled. Empty-code fallback matches Java; preserving non-empty codes verbatim instead of trimming and returning full parent records are deliberate shared deviations. See the shared page for citations, rationale, and client impact. This is the intended contract, not implementation coverage. Agency namespaces and trip selection remain governed by the endpoint-specific decisions below.
@@ -467,7 +471,7 @@ Maglev stop references follow [[Stop-Records]], including code fallback and full
 
 **`data.list[].status.phase`** — Current phase of the vehicle's journey. Possible values: `at_base`, `deadhead_before`, `layover_before`, `in_progress`, `deadhead_during`, `layover_during`, `deadhead_after`, `layover_after`. Empty string when not available.
 
-**`data.list[].status.status`** — Status modifier for the trip. `"default"` under normal conditions; `"canceled"` for a canceled trip (when the server is not configured to hide canceled trips).
+**`data.list[].status.status`** — Status modifier for the active trip, when status is included. Java can inherit cancellation from the first update in its shared vehicle record. Maglev's intended contract uses `"CANCELED"` only for cancellation of `status.activeTripId`, not another trip sharing its block; see [Implementation Decisions](#implementation-decisions).
 
 **`data.list[].status.predicted`** — `true` if real-time data was used to compute position and deviation; `false` if the position is derived from the static schedule.
 

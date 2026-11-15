@@ -108,6 +108,10 @@ The `@RequiredFieldValidator` annotation on `TripForVehicleAction.setId` is dead
 
 ## Implementation Decisions
 
+**Trip-specific cancellation (PR #1947 / SD-02; deviates from legacy).**
+
+Java can carry the first update's cancellation across a shared vehicle record. Maglev's approved intended contract resolves cancellation for `status.activeTripId`, not another trip sharing its block or vehicle. A scheduled active trip must not lose its vehicle/predictions solely because another trip was canceled. Implementation remains required in PR #1947 at `24f3626`. See [trip-details § Implementation Decisions](trip-details.md#implementation-decisions) for Java citations, rationale, and trade-offs. This decision does not change filtering or status-object omission rules.
+
 **Standardized stop records (SD-STOP-01 / SD-STOP-02).**
 
 Schedule, status, and parent-stop references follow [[Stop-Records]], including raw-entity-ID fallback for missing/empty codes and full parent-station references when references are enabled. Empty-code fallback matches Java; preserving non-empty codes verbatim instead of trimming and returning full parent records are deliberate shared deviations. See the shared page for citations, rationale, and client impact. This is the intended contract, not implementation coverage.
@@ -366,7 +370,7 @@ Maglev stop references follow [[Stop-Records]], including code fallback and full
 
 **`data.entry.status.phase`** — The vehicle's current operational phase as a lowercase string. Possible values: `at_base`, `deadhead_before`, `layover_before`, `in_progress`, `deadhead_during`, `layover_during`, `deadhead_after`, `layover_after`, `unknown`. [Source: [`EVehiclePhase.java#L105–L107`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-realtime-api/src/main/java/org/onebusaway/realtime/api/EVehiclePhase.java#L105-L107)]
 
-**`data.entry.status.status`** — A modifier string. Normally `"default"`; `"canceled"` when the trip has been cancelled.
+**`data.entry.status.status`** — A modifier string. Normally `"default"`; cancellation may be inherited from the first update in Java's shared vehicle record. Maglev's intended contract uses `"CANCELED"` only for cancellation of `status.activeTripId`, not another trip sharing its block; see [Implementation Decisions](#implementation-decisions).
 
 **`data.entry.status.predicted`** — `true` when real-time tracking data is available and used for position, schedule deviation, and time estimates; `false` when values are derived from the static schedule.
 
