@@ -23,7 +23,7 @@ Rider.
 ## Preconditions
 
 - The caller supplies a valid API key.
-- The vehicle ID supplied is in the combined `{agencyId}_{vehicleId}` form.
+- The caller supplies the vehicle ID returned by the API unchanged. It conventionally has `{agencyId}_{vehicleId}` form, but its prefix need not be the trip's agency; see [[Vehicle-Identifiers]].
 
 ## Minimal Guarantees
 
@@ -42,7 +42,7 @@ An HTTP GET to `/api/where/trip-for-vehicle/{id}.json` (or `.xml`).
 
 ## Main Success Scenario
 
-1. The caller issues a GET request with the required `{id}` path segment set to the vehicle's combined ID (`{agencyId}_{vehicleId}`). The agency portion is everything before the first underscore; the entity portion is everything after. [Source: `AgencyAndIdLibrary.convertFromString` — the combined-ID parsing rule.]
+1. The caller issues a GET request with the required `{id}` path segment set to the vehicle ID returned by the API, unchanged. Java parses everything before the first underscore as the namespace and everything after as the entity ID; that namespace need not be the trip's actual agency. See [[Vehicle-Identifiers]] for Java sources and the shared identifier rules.
 2. The system looks up the block that the vehicle was executing at the requested time (defaulting to now). This lookup is based on real-time tracking data, not the static schedule: the vehicle must be actively tracked. The block search is not confined to the calendar day of the requested time: it also checks the previous day when the request falls before 04:00 local time, and the next day when it falls after 20:00 — so a vehicle already reporting on a trip that crosses a service-day boundary (in either direction) still resolves to its correct block and service date. [Source: [`BlockFinder.java#L104-L119`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/realtime/gtfs_realtime/BlockFinder.java#L104-L119)] If the vehicle has no active block at the given time, the lookup returns nothing.
 3. From the block, the system identifies which trip the vehicle is currently serving (the active trip).
 4. The response entry is assembled from the active trip's data:
@@ -173,7 +173,7 @@ Boolean flags retain their listed defaults only when omitted. Supplied empty val
   "properties": {
     "id": {
       "type": "string",
-      "description": "Path parameter. Combined vehicle ID in {agencyId}_{vehicleId} form."
+      "description": "Path parameter. Opaque vehicle ID as returned by the API; pass it unchanged. Its namespace prefix need not be the trip's agency. See Vehicle-Identifiers."
     },
     "key": {
       "type": "string",
@@ -209,7 +209,7 @@ Boolean flags retain their listed defaults only when omitted. Supplied empty val
 }
 ```
 
-**`id`** — Combined vehicle identifier, encoded directly in the URL path: `/api/where/trip-for-vehicle/{id}.json`. The agency portion is everything before the first underscore; the rest is the entity ID. Example: `1_4210`.
+**`id`** — Opaque vehicle identifier, encoded directly in the URL path: `/api/where/trip-for-vehicle/{id}.json`. Pass the API's returned ID unchanged, for example `1_4210` or `block_37462_schedBasedVehicle`. The namespace before the first underscore need not be the trip's agency. See [[Vehicle-Identifiers]].
 
 **`key`** — API authentication key. Required on all requests.
 
@@ -384,7 +384,7 @@ Maglev stop references follow [[Stop-Records]], including code fallback and full
 
 **`data.entry.status.distanceAlongTrip`** — Metres the vehicle has actually progressed along the active trip, potentially extrapolated forward from the last known position. Absent when not determinable.
 
-**`data.entry.status.vehicleId`** — Combined vehicle ID (`{agencyId}_{vehicleId}`).
+**`data.entry.status.vehicleId`** — Opaque vehicle identifier following [[Vehicle-Identifiers]], conventionally `{agencyId}_{vehicleId}` but not necessarily prefixed by the trip's agency.
 
 **`data.entry.status.occupancyStatus`** — GTFS-RT `OccupancyStatus` name string (e.g., `MANY_SEATS_AVAILABLE`, `FEW_SEATS_AVAILABLE`, `FULL`). Absent when no occupancy data is available. **Note:** due to a defect, `occupancyCount` and `occupancyCapacity` are published as `-1` rather than being absent when data is unavailable; see Suspected Defects.
 

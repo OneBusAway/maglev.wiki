@@ -405,7 +405,7 @@ Maglev stop references follow [[Stop-Records]], including code fallback and full
 
 **`data.list[].status.distanceAlongTrip`** — Distance in metres the vehicle has progressed along the active trip. May be extrapolated forward from the last real-time reading.
 
-**`data.list[].status.vehicleId`** — Combined ID of the physical vehicle, when known from real-time data.
+**`data.list[].status.vehicleId`** — Opaque vehicle identifier, when known from real-time data, following [[Vehicle-Identifiers]]. It may identify a planned vehicle rather than a physical bus, and its prefix need not be the trip's agency.
 
 **`data.list[].status.occupancyStatus`** — GTFS-RT `OccupancyStatus` value as a string (e.g. `"MANY_SEATS_AVAILABLE"`, `"FEW_SEATS_AVAILABLE"`, `"FULL"`). Empty string when occupancy data is unavailable.
 

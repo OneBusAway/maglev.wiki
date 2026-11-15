@@ -84,7 +84,7 @@ Client sends a GET request to `/api/where/trip-details/{id}.json` with a valid A
       - `lastKnownDistanceAlongTrip` / `lastKnownOrientation`: the last known real-time distance and heading values
       - `phase`: the vehicle's current operating phase (e.g., `in_progress`, `layover_during`, `deadhead_before`)
       - `status`: a status modifier string, `"default"` under normal operation, `"CANCELED"` if the trip has been cancelled
-      - `vehicleId`: combined vehicle ID, present when a vehicle is assigned
+      - `vehicleId`: opaque vehicle ID, present when a vehicle is assigned; the prefix need not be the trip's agency (see [[Vehicle-Identifiers]])
       - `occupancyStatus`: occupancy category string (e.g., `MANY_SEATS_AVAILABLE`), present when APC data is available
       - `occupancyCount` / `occupancyCapacity`: raw passenger count and vehicle capacity; `-1` when unavailable
       - `vehicleFeatures`: list of feature strings for the vehicle
@@ -268,7 +268,7 @@ Boolean flags retain their listed defaults only when omitted. Supplied empty val
 
 **`time`** — The reference time used to compute the real-time status section and to evaluate which service alerts are currently active. Accepts a Unix millisecond timestamp or a datetime string in `yyyy-MM-dd_HH-mm-ss` format. Defaults to the server's current time. Has no effect on whether the trip is found; it only influences the content of `status` and `situationIds`.
 
-**`vehicleId`** — Filters the result to a specific vehicle, in combined `{agencyId}_{entityId}` form. When omitted, any vehicle serving the trip's block is considered.
+**`vehicleId`** — Filters the result to a specific vehicle. Pass the opaque ID returned by the API unchanged; it conventionally has `{agencyId}_{entityId}` form, but the prefix need not be the trip's agency. See [[Vehicle-Identifiers]]. When omitted, any vehicle serving the trip's block is considered.
 
 **`includeTrip`** — When `true` (the default), the full trip record is included in `references.trips`. Set to `false` to suppress it and reduce response size when only the schedule or status is needed.
 
@@ -514,7 +514,7 @@ Maglev stop references follow [[Stop-Records]], including code fallback and full
 
 **`data.entry.status.scheduleDeviation`** — How many seconds behind (positive) or ahead (negative) of schedule the vehicle is at the query time. Zero when `predicted` is `false`.
 
-**`data.entry.status.vehicleId`** — Combined `{agencyId}_{entityId}` identifier of the vehicle currently assigned to this block. Absent when no vehicle is assigned.
+**`data.entry.status.vehicleId`** — Opaque identifier of the vehicle currently assigned to this block, following [[Vehicle-Identifiers]]; the prefix need not be the trip's agency. Absent when no vehicle is assigned.
 
 **`data.entry.status.occupancyStatus`** — Current passenger load as a GTFS-RT occupancy category string (e.g., `"EMPTY"`, `"MANY_SEATS_AVAILABLE"`, `"STANDING_ROOM_ONLY"`, `"FULL"`). Empty string when no real-time occupancy data is available.
 

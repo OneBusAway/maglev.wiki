@@ -372,7 +372,7 @@ Maglev stop references follow [[Stop-Records]], including code fallback and full
 
 **`serviceDate`** — Unix milliseconds at midnight of the service date for this trip. Times past midnight belong to the service date of the previous calendar day. For example, a 01:00 Tuesday departure has a service date of Monday midnight.
 
-**`vehicleId`** — Combined `{agencyId}_{vehicleId}` of the vehicle currently assigned, or empty when no real-time data is available.
+**`vehicleId`** — Opaque identifier of the vehicle currently assigned, conventionally `{agencyId}_{vehicleId}`, or empty when no real-time data is available. A producer-supplied namespace need not be the trip's agency; see [[Vehicle-Identifiers]].
 
 **`stopId`** — Combined `{agencyId}_{stopId}` of the stop this entry describes. Full stop object in `references.stops`.
 
@@ -507,7 +507,7 @@ Maglev stop references follow [[Stop-Records]], including code fallback and full
 
 **`tripStatus.scheduleDeviation`** — Seconds the vehicle is running late (positive) or early (negative) relative to its schedule. `0` when schedule-derived.
 
-**`tripStatus.vehicleId`** — Combined `{agencyId}_{vehicleId}`.
+**`tripStatus.vehicleId`** — Opaque vehicle identifier following [[Vehicle-Identifiers]], not necessarily prefixed by the trip's agency.
 
 **`tripStatus.occupancyStatus`** — Real-time occupancy category for the vehicle. Empty string when not available.
 

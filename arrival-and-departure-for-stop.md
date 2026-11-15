@@ -189,7 +189,7 @@ None.
     },
     "vehicleId": {
       "type": "string",
-      "description": "Vehicle ID in combined {agencyId}_{vehicleId} form. Optional. Narrows the block location lookup to a specific vehicle when multiple vehicles are associated with the same block."
+      "description": "Opaque vehicle ID as returned by the API; pass it unchanged. Optional. Narrows the block location lookup to a specific vehicle when multiple vehicles are associated with the same block. See Vehicle-Identifiers."
     },
     "stopSequence": {
       "type": "integer",
@@ -219,7 +219,7 @@ None.
 
 **`serviceDate`** — The service date of the trip as a Unix millisecond timestamp (all-digit string) or a `YYYY-MM-DD` date. The service date anchors midnight for the operating day; trips running past midnight carry the previous calendar day's service date.
 
-**`vehicleId`** — Optional. Combined `{agencyId}_{vehicleId}` form. Restricts the block location lookup to a specific vehicle, helping when two vehicles are both associated with the same block at the same time.
+**`vehicleId`** — Optional. Opaque vehicle ID as returned by the API; pass it unchanged. Conventionally `{agencyId}_{vehicleId}`, but the prefix need not be the trip's agency; see [[Vehicle-Identifiers]]. Restricts the block location lookup to a specific vehicle, helping when two vehicles are both associated with the same block at the same time.
 
 **`stopSequence`** — Optional. The 0-indexed position of the stop in the trip's stop time list as maintained internally by OBA. This is **not** the GTFS `stop_sequence` value. When provided, the server starts its search at this position and expands outward one step at a time; a mismatch of a few positions (caused by stops being added or removed from a trip) is tolerated.
 
@@ -318,7 +318,7 @@ Maglev stop references follow [[Stop-Records]], including code fallback and full
 
 **`data.entry.serviceDate`** — Unix milliseconds at midnight of the service date. For trips running past midnight this is the midnight of the previous calendar day.
 
-**`data.entry.vehicleId`** — Combined `{agencyId}_{vehicleId}` of the vehicle currently serving this trip. Empty string when no real-time vehicle data is available or when the trip is cancelled.
+**`data.entry.vehicleId`** — Opaque identifier of the vehicle currently serving this trip, following [[Vehicle-Identifiers]]; its prefix need not be the trip's agency. Empty string when no real-time vehicle data is available or when the trip is cancelled.
 
 **`data.entry.stopId`** — Combined `{agencyId}_{stopId}` of the stop at which this arrival-and-departure occurs.
 
@@ -476,7 +476,7 @@ Maglev stop references follow [[Stop-Records]], including code fallback and full
 
 **`data.entry.tripStatus.distanceAlongTrip`** — Current distance of the vehicle along the active trip, in metres. Absent when not determinable.
 
-**`data.entry.tripStatus.vehicleId`** — Combined `{agencyId}_{vehicleId}` of the vehicle.
+**`data.entry.tripStatus.vehicleId`** — Opaque vehicle identifier following [[Vehicle-Identifiers]], not necessarily prefixed by the trip's agency.
 
 **`data.entry.tripStatus.occupancyStatus`** — Vehicle-level occupancy category. Empty string when unavailable.
 

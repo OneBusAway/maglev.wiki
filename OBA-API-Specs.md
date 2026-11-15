@@ -108,3 +108,4 @@ Behavior shared across multiple endpoint pages, documented once and linked from 
 | Standardized stop records, stop-code fallback, and full parent-station references | [[Stop-Records]] |
 | Stop `direction` field inference from shape geometry | [[Stop-Direction-Calculation]] |
 | Service-alert situation IDs and `references.situations` inclusion | [[Situation-References]] |
+| Vehicle identifiers, producer namespaces, and trip-update placeholders | [[Vehicle-Identifiers]] |
