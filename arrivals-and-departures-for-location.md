@@ -523,7 +523,7 @@ Each element has the same structure and meaning as in `arrivals-and-departures-f
 
 **`data.entry.arrivalsAndDepartures[].distanceFromStop`**: Metres along the route between the vehicle (real-time or schedule-projected) and the stop. Negative once the stop has been passed. Omitted when the vehicle's position is unknown.
 
-**`data.entry.arrivalsAndDepartures[].numberOfStopsAway`**: Stops remaining before this stop. Negative once the stop has been passed.
+**`data.entry.arrivalsAndDepartures[].numberOfStopsAway`**: Stops remaining before this stop. Negative once the stop has been passed. For an otherwise eligible pre-start block, distance/stops-away use the schedule-derived block starting position, not an automatic missing-location zero fallback; see [arrivals-and-departures-for-stop § extension 11b](arrivals-and-departures-for-stop.md#extensions) for SD-04, Java citations, and limitations. This does not imply that a physical bus is already present or change this endpoint's lookup eligibility.
 
 **`data.entry.arrivalsAndDepartures[].occupancyStatus`**, **`data.entry.arrivalsAndDepartures[].historicalOccupancy`**: Occupancy categories, or the empty string.
 
