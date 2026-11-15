@@ -166,7 +166,7 @@ Maglev intentionally scopes cancellation to the individual trip. A `CANCELED` up
 
 A block represents consecutive planned work, not an indivisible cancellation: the return journey can still operate after an outbound journey is canceled. This avoids misleading riders about usable service. Record-wide timing and expiry may remain shared; this decision changes cancellation scope, not those rules. No new response fields or types are required. Client implementations have not been audited for this decision.
 
-This is deliberately not exact Java parity. Reconsidering it would mean explicitly accepting record-wide cancellation and its rider-facing consequences. Whether genuinely canceled arrival rows are listed or hidden is a separate, unresolved decision (SD-03); this entry does not change filtering or status-object omission rules.
+This is deliberately not exact Java parity. Reconsidering it would mean explicitly accepting record-wide cancellation and its rider-facing consequences. SD-03 separately requires hiding genuinely canceled arrivals by default, with a normal 404 for a single canceled arrival lookup; see [arrivals-and-departures-for-stop § Implementation Decisions](arrivals-and-departures-for-stop.md#implementation-decisions). SD-03 does not change this endpoint's trip-status filtering or omission rules.
 
 **An untracked trip gets a schedule-derived `status` only during its own scheduled span (narrower than legacy).**
 

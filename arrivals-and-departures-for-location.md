@@ -149,7 +149,7 @@ The value is silently ignored and the current server time is used. No validation
 The stop appears once in `stopIds`, not twice, and adds nothing to `arrivalsAndDepartures`. It can be missing from the references block (see Suspected Defects).
 
 **7b. A trip was cancelled, or a stop was skipped, in real-time data:**
-The handling is the same as in `arrivals-and-departures-for-stop`, because the same per-stop arrival computation is used.
+The handling is the same as in `arrivals-and-departures-for-stop`, because the same per-stop arrival computation is used. Java defaults to omitting canceled arrivals; Maglev's intended contract also omits them, using each arrival's own trip cancellation state rather than an unrelated active trip's status. See [Implementation Decisions](#implementation-decisions) for SD-03. Skipped-stop handling is unchanged.
 
 **13a. The total number of arrivals exceeds the maximum count:**
 Arrivals at the stops sorted last are dropped, and `limitExceeded` is `true`. This can happen with the default 250 at a radius of only a few hundred metres downtown.
@@ -246,6 +246,10 @@ The filter checks the source stop instead of each candidate neighbour. This endp
 The equality check on two boxed distance values compares object identity, not numeric value. Equal distances still fall through to the numeric comparison, so the result is correct.
 
 ## Implementation Decisions
+
+**Hide canceled arrivals by default (PR #1947 / SD-03; matches Java's default).**
+
+The shared per-stop arrival assembly must omit canceled arrivals based on their own trip cancellation state, consistent with SD-02, without removing other scheduled trips sharing the block or vehicle. See [arrivals-and-departures-for-stop § Implementation Decisions](arrivals-and-departures-for-stop.md#implementation-decisions) for the approved SD-03 contract, pinned Java citations, client rationale, and trade-offs. Implementation remains required in PR #1947 at `24f3626`; this is not verified coverage. This decision does not change stop inclusion, skipped-stop handling, or introduce a public hide/show query parameter.
 
 **Datetime `time` values are read in the stop agency's timezone (deviates from legacy).**
 
@@ -511,7 +515,7 @@ Each element has the same structure and meaning as in `arrivals-and-departures-f
 
 **`data.entry.arrivalsAndDepartures[].frequency`**: `{startTime, endTime, headway, exactTimes}` for frequency-based trips, otherwise `null`.
 
-**`data.entry.arrivalsAndDepartures[].status`**: `"default"`, or a real-time status such as `"CANCELED"`.
+**`data.entry.arrivalsAndDepartures[].status`**: `"default"`, or a real-time status such as `"CANCELED"` when a Java deployment exposes canceled trips. Maglev's intended SD-03 contract omits canceled arrivals instead; see [Implementation Decisions](#implementation-decisions).
 
 **`data.entry.arrivalsAndDepartures[].predicted`**: `true` when real-time data was used.
 

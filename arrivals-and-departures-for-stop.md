@@ -98,7 +98,7 @@ The system returns HTTP 404 with `"text": "resource not found"` and no data body
 The system returns HTTP 404. ([`show()` null guard](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-api-webapp/src/main/java/org/onebusaway/api/actions/api/where/ArrivalsAndDeparturesForStopAction.java#L139-L142))
 
 **6a. A cancelled trip (status `CANCELED`):**
-The arrival/departure entry is included in the list with `status` set to `"CANCELED"` and no predicted times. The `tripStatus` sub-object is omitted when the server is configured to hide cancelled trips; otherwise it is included.
+Java's server-side `hideCanceledTrips` setting defaults to `true`: the cancelled arrival/departure entry is omitted from the list, not merely returned without `tripStatus`. With that setting disabled, Java can return a cancelled entry with `status: "CANCELED"` and no predicted times. Sources: [`ArrivalAndDepartureServiceImpl.java#L74`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/ArrivalAndDepartureServiceImpl.java#L74), [`#L528-L530`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/ArrivalAndDepartureServiceImpl.java#L528-L530). Maglev's intended contract matches default hiding, with trip-specific cancellation; see [Implementation Decisions](#implementation-decisions).
 
 **11a. No block location available for a trip:**
 `distanceFromStop`, `numberOfStopsAway`, `vehicleId`, `predicted`, `lastUpdateTime`, and `tripStatus` are absent or zero. `predicted` is `false`. The scheduled times are still present.
@@ -131,9 +131,17 @@ This does not affect REST API serialisation (the `predictedDepartureTime` field 
 
 ## Implementation Decisions
 
+**Hide canceled arrivals by default (PR #1947 / SD-03; matches Java's default).**
+
+Approved on 2026-11-15. Omit canceled arrivals from the list, using the arrival's own trip cancellation state as defined by SD-02, not an unrelated `tripStatus.activeTripId`. A canceled trip A must not remove scheduled trip B just because they share a block or vehicle. The same rule applies to the shared arrival assembly used by [[arrivals-and-departures-for-location]]. A single canceled arrival lookup returns the normal 404 response; see [[arrival-and-departure-for-stop]]. This decision introduces no public hide/show query parameter.
+
+This matches Java's default `hideCanceledTrips=true`, not Java deployments configured to expose cancellations. The client-source audit found that iOS's stop-page display ignores cancellation and can show a retained `predicted=false` row as ordinary schedule data with a countdown. Wayfinder and Android use nested `tripStatus.status`, which can describe a different active trip; setting only the outer arrival status is insufficient. The audit did not run client apps or verify released versions, and Wayfinder's local `develop` checkout was not automatically refreshed.
+
+The trade-off is that a hidden cancellation cannot be distinguished from missing data in the list. Supporting visible canceled rows later requires a separate decision and coordinated client handling. Implementation remains required in PR #1947 at `24f3626`; this is an approved intended contract, not verified implementation coverage. No trip-list or vehicle-list filtering rule is changed by SD-03.
+
 **Trip-specific cancellation (PR #1947 / SD-02; deviates from legacy).**
 
-Java can carry the first update's cancellation across a shared vehicle record. Maglev's approved intended contract instead cancels only the affected trip: another scheduled trip on the same block must not inherit canceled status or lose its vehicle/predictions solely for that reason. Arrival cancellation concerns the arrival's trip; `tripStatus.status` concerns `tripStatus.activeTripId`. Implementation remains required in PR #1947 at `24f3626`. See [trip-details § Implementation Decisions](trip-details.md#implementation-decisions) for Java citations, rationale, and trade-offs. Whether canceled rows remain listed is a separate pending decision (SD-03), unchanged here.
+Java can carry the first update's cancellation across a shared vehicle record. Maglev's approved intended contract instead cancels only the affected trip: another scheduled trip on the same block must not inherit canceled status or lose its vehicle/predictions solely for that reason. Arrival cancellation concerns the arrival's trip; `tripStatus.status` concerns `tripStatus.activeTripId`. Implementation remains required in PR #1947 at `24f3626`. See [trip-details § Implementation Decisions](trip-details.md#implementation-decisions) for Java citations, rationale, and trade-offs. SD-03 separately requires hiding canceled arrivals by default; this does not extend cancellation to other trips.
 
 **Datetime `time` values are read in the stop agency's timezone (deviates from legacy).**
 
@@ -414,7 +422,7 @@ Maglev stop references follow [[Stop-Records]], including code fallback and full
 
 **`frequency`** — Present only for frequency-based (headway-based) trips. Describes the repeating schedule: the time window over which the service runs and the headway in seconds. `null` for regular timetabled trips.
 
-**`status`** — Textual status of this arrival. `"default"` for a normal scheduled or real-time trip; `"CANCELED"` when the trip has been cancelled via real-time data. Other values may appear for agency-specific status extensions. Maglev's intended cancellation scope is this arrival's trip, not every trip on its block; Java's shared-record propagation differs. See [Implementation Decisions](#implementation-decisions).
+**`status`** — Textual status of this arrival. `"default"` for a normal scheduled or real-time trip; `"CANCELED"` when the trip has been cancelled via real-time data. Other values may appear for agency-specific status extensions. Under Maglev's intended SD-03 rule, canceled entries are omitted rather than returned with this value. Maglev's intended cancellation scope is this arrival's trip, not every trip on its block; Java's shared-record propagation differs. See [Implementation Decisions](#implementation-decisions).
 
 **`predicted`** — `true` when real-time GPS data was used to compute the predicted times; `false` when times are derived from the static schedule.
 
