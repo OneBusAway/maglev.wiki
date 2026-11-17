@@ -16,11 +16,7 @@ Sources: [`GtfsRealtimeTripLibrary.java#L591-L600`](https://github.com/OneBusAwa
 
 Separately, when no vehicle ID is available, Java uses the qualified block ID as the record's vehicle ID. This anonymous-update fallback is not the same as a producer explicitly supplying an identifier beginning with `block_`. Source: [`GtfsRealtimeTripLibrary.java#L554-L559`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/realtime/gtfs_realtime/GtfsRealtimeTripLibrary.java#L554-L559).
 
-## Maglev Implementation Decisions
-
-### PR #1947 / SD-01 — Preserve Java-compatible trip-update vehicle IDs
-
-Approved on 2026-11-15. This clarifies the spec; it is not an intentional deviation from Java.
+### reserve Java-compatible trip-update vehicle IDs
 
 For a vehicle known only from trip updates:
 
