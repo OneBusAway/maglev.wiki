@@ -724,7 +724,7 @@ rows as phases land.
 
 | Behavior | Legacy | Maglev today | Resolved by |
 |---|---|---|---|
-| Stop prefix on location endpoints | Fixed at build time. | The first row of `GetAgenciesForStops`, unordered. | B.3 |
+| Stop prefix on location endpoints | Fixed at build time. | The first row of `GetAgenciesForStops`, which orders by stop ID, then agency ID: the lowest agency ID serving the stop. | B.3 |
 | Stop references in `trips-for-location` | One ID for each stop. | The ID of the entry that named the stop first. | B.2 |
 | `stops-for-location` stop-code search, stop without service | Returned. | Dropped. No agency can be resolved. | B.1 |
 | `search-stop`, sort key of a stop without service | The combined ID. | None. The stop sorts last. | B.1 |
