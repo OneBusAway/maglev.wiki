@@ -1,5 +1,7 @@
 # trip-for-vehicle
 
+Vehicle attribution, exact namespaced lookup, and preservation of the selected vehicle's identity follow [[Vehicle-Agency-Resolution]]; ID syntax and opaque producer namespaces follow [[Vehicle-Identifiers]]. The shared resolution page distinguishes existing Maglev decisions from unresolved implementation gaps, including the unattributed lookup fallback. It does not approve those gaps as deviations.
+
 ## Goal in Context
 
 A rider's client app has a vehicle ID (for example, from a nearby vehicle list or a real-time display) and wants to see the current trip that vehicle is executing, together with its real-time status and — optionally — the stop schedule and static trip record.

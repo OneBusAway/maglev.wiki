@@ -2,6 +2,8 @@
 
 **GET** `/api/where/trip-details/{id}.json`
 
+Vehicle attribution, exact namespaced filtering, and response identity follow [[Vehicle-Agency-Resolution]]; ID syntax follows [[Vehicle-Identifiers]]. A vehicle namespace need not equal the trip's agency. The shared page records unresolved Maglev validation/identity gaps without approving them as deviations; this endpoint's block, service-date, and no-match rules still apply.
+
 ---
 
 ## Goal in Context
@@ -228,7 +230,7 @@ When a vehicle drops out of its GTFS-RT feed, Maglev keeps it for up to 15 minut
 
 ## Open Questions
 
-None. All observable behaviours were resolved through static analysis and live server testing.
+Vehicle namespace validation, unattributed fallback, and preservation of selected identities still require the implementation/spec reconciliation tracked in [[Vehicle-Agency-Resolution]]. These are not approved deviations.
 
 ---
 

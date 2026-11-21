@@ -1,5 +1,7 @@
 # Use Case: Get Vehicle Positions for Agency (GTFS-RT)
 
+Shared attribution and its distinction from namespaced REST vehicle lookup are described in [[Vehicle-Agency-Resolution]]. Maglev's existing ingestion/export decision is linked from [Implementation Decisions](#implementation-decisions); it does not authorize an unattributed REST lookup fallback.
+
 ## Goal in Context
 
 A consumer retrieves the current position of every vehicle the server is tracking for one agency, encoded as a GTFS Realtime `FeedMessage`, so it can place vehicles on a map or feed them into its own realtime pipeline with stock GTFS-RT tooling.
@@ -139,15 +141,9 @@ When the upstream trip descriptor has a `trip_id` and a missing or unknown `rout
 
 **Each vehicle is attributed to exactly one agency, once, at ingestion.**
 
-When a feed is ingested, Maglev attributes each vehicle in this order:
+The existing PR #1636 / #1637 attribution decision is consolidated in [Vehicle Agency Resolution § Implementation Decisions](Vehicle-Agency-Resolution.md#implementation-decisions): resolve the route's agency (using the static trip when needed), otherwise the feed's first configured agency, otherwise leave the vehicle unattributed and omit it from per-agency exports. The shared page distinguishes this export policy from Java's matched-block identity and from Maglev's unresolved REST lookup fallback.
 
-1. the agency of its trip's route: the upstream `route_id` if it is known, otherwise the route of the static trip with the same `trip_id` (the resolution `tripAgencyIDs` already performs in `internal/gtfs/realtime.go`);
-2. otherwise (no trip, or a trip that resolves to no route), the first entry in the feed's configured `agency-ids`;
-3. otherwise, the vehicle is unattributed and does not appear in any per-agency feed.
-
-The attribution is stored in a new per-agency index in the merged realtime snapshot. `vehiclesByRoute` can't serve this endpoint, because it holds only vehicles whose trip carries a `route_id`. Ingestion must also stop dropping trip-less vehicles: `filterVehiclesByAgency` currently discards any vehicle without a trip whenever the feed has `agency-ids`. Rule 2 matches Java for trip-less vehicles. Rule 1 differs from Java when one source feeds several agencies: Java files every vehicle under whichever agency the source lists first, and Maglev files it under the agency that runs its route.
-
-[[vehicles-for-agency]] § Implementation Decisions suggests attributing a trip-less vehicle in a multi-agency feed to *every* configured agency. This endpoint doesn't, because consumers that merge per-agency GTFS-RT feeds would then count the same vehicle more than once. See Open Questions.
+This endpoint does not attribute a trip-less vehicle to every configured agency, because consumers merging exports would count it more than once. The separate [[vehicles-for-agency]] inclusion question remains open; see Open Questions.
 
 **Only fresh vehicles with a position are published.**
 

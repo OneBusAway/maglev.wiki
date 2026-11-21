@@ -109,3 +109,4 @@ Behavior shared across multiple endpoint pages, documented once and linked from 
 | Stop `direction` field inference from shape geometry | [[Stop-Direction-Calculation]] |
 | Service-alert situation IDs and `references.situations` inclusion | [[Situation-References]] |
 | Vehicle identifiers, producer namespaces, and trip-update placeholders | [[Vehicle-Identifiers]] |
+| Vehicle agency attribution, identity lookup, selection, and response namespaces | [[Vehicle-Agency-Resolution]] |

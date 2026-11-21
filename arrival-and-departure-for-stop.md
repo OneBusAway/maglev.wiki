@@ -1,5 +1,7 @@
 # arrival-and-departure-for-stop
 
+Vehicle attribution, exact namespaced filtering, and response identity follow [[Vehicle-Agency-Resolution]]; ID syntax follows [[Vehicle-Identifiers]]. This endpoint's vehicle parameter restricts eligible block locations, not the identity of the scheduled trip. An unmatched vehicle does not by itself make an otherwise eligible scheduled arrival unavailable. Unresolved Maglev lookup/identity differences are tracked on the shared page, not approved as deviations.
+
 ## Goal in Context
 
 A rider wants to see real-time status for one specific vehicle arrival at a specific stop — the predicted time, how far away the vehicle is, and whether it is running on schedule — so they know exactly when their bus will arrive at that stop.
@@ -69,8 +71,8 @@ The server should return HTTP 404 but due to a defect (see Suspected Defects) re
 **3b. Trip ID not found in the transit graph:**
 The server should return HTTP 404 but due to a defect (see Suspected Defects) returns HTTP 200 with a null body instead.
 
-**4a. No block instance found for the given service date or vehicle:**
-The server returns HTTP 404 with a standard error envelope (`{"code": 404, "text": "resource not found", ...}`).
+**4a. No block instance found for the given service date:**
+The server returns HTTP 404 with a standard error envelope (`{"code": 404, "text": "resource not found", ...}`). An unmatched `vehicleId` only removes nonmatching block locations; if the scheduled arrival is otherwise eligible, it can still be returned without vehicle-derived data. This is not an unattributed-vehicle lookup fallback. [`ArrivalAndDepartureServiceImpl.java#L253-L286`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/ArrivalAndDepartureServiceImpl.java#L253-L286) constructs the scheduled arrival even when the block instance's location list is empty, subject to schedule suppression. See [[Vehicle-Agency-Resolution]] and Extension 6b.
 
 **4b. Trip's block exists but the stop is not in the trip:**
 The server returns HTTP 404 (block stop time cannot be found, returns null internally).
@@ -174,7 +176,7 @@ If this is reconsidered in the future, the fallback is Java's behaviour — alwa
 
 ## Open Questions
 
-None.
+Vehicle filtering and response namespace consistency still require the implementation/spec reconciliation tracked in [[Vehicle-Agency-Resolution]]. Existing handler differences are not approved deviations.
 
 ## Request Parameters
 

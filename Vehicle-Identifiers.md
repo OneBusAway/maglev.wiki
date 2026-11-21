@@ -2,6 +2,8 @@
 
 Shared vehicle-ID rules for arrivals and trip-status responses, and for vehicle IDs supplied to [[trip-for-vehicle]], [[trip-details]], and [[arrival-and-departure-for-stop]].
 
+For ingestion attribution, exact vehicle lookup, trip/block selection, and unresolved Maglev identity gaps, see [[Vehicle-Agency-Resolution]]. Formatting rules here do not authorize an unattributed lookup fallback.
+
 ## Background
 
 A combined ID conventionally means `{agencyId}_{vehicleId}`: bus `1234` in agency `1` becomes `1_1234`. Vehicle IDs nevertheless need to be treated as **opaque strings** by clients: preserve returned IDs and pass them back unchanged. Their prefix does not necessarily identify the trip's owning agency.

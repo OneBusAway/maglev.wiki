@@ -1,5 +1,7 @@
 # Use Case: Get Vehicles for Agency
 
+Shared attribution, vehicle namespace, and lookup rules are described in [[Vehicle-Agency-Resolution]]. Agency-list membership and trip-less inclusion remain endpoint-specific as documented below; this page's deferred trip-less proposal is not permission for arbitrary-prefix vehicle lookups.
+
 ## Goal in Context
 
 A rider's client application retrieves the current real-time status of every tracked vehicle operating under a specified agency, optionally filtered to only those with recent position updates.
