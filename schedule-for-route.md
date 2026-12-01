@@ -110,7 +110,7 @@ The "ServiceDateOutOfRange" path calls `factory.getResponse(routeSchedule)` to c
 
 [`RouteScheduleBeanServiceImpl.java#L392-L395`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/beans/RouteScheduleBeanServiceImpl.java#L392-L395)
 
-`arrivalEnabled` is set to `stopTimeEntry.getArrivalTime() > 0` and `departureEnabled` to `stopTimeEntry.getDepartureTime() > 0`. GTFS defines pickup and drop-off availability via `pickup_type` and `drop_off_type` respectively, which this implementation does not consult. A trip whose first or last stop has a scheduled time of exactly midnight (0 seconds) would receive `arrivalEnabled: false` or `departureEnabled: false` regardless of what the GTFS data specifies. The intended check was probably whether `drop_off_type` (for arrivals) and `pickup_type` (for departures) are not equal to 1 (no service).
+`arrivalEnabled` is set to `stopTimeEntry.getArrivalTime() > 0` and `departureEnabled` to `stopTimeEntry.getDepartureTime() > 0`. GTFS defines pickup and drop-off availability via `pickup_type` and `drop_off_type` respectively, which this implementation does not consult. A trip whose first or last stop has a scheduled time of exactly midnight (0 seconds) would receive `arrivalEnabled: false` or `departureEnabled: false` regardless of what the GTFS data specifies. The intended check was probably whether `drop_off_type` (for arrivals) and `pickup_type` (for departures) are not equal to 1 (no service). Maglev implements that check; see [Implementation Decisions](#implementation-decisions).
 
 **`serviceId` and `stopHeadsign` fields in stop-time entries are never populated.**
 
@@ -181,6 +181,18 @@ Maglev intentionally does not preserve this one-off legacy behavior. `schedule-f
 Client impact is expected to be low: no known client depends on the legacy ambient situation array for route schedules, and removing it makes `schedule-for-route` follow the shared invariant that reference-block situations exist only to resolve explicit `situationIds` values.
 
 If this is reconsidered, the fallback is to reintroduce Java's ambient route/stop alert query and include those full objects in `references.situations`, but that would deliberately violate the shared [[Situation-References]] rule and should be documented as a new endpoint-specific exception.
+
+**`arrivalEnabled` / `departureEnabled` follow GTFS `drop_off_type` / `pickup_type`**
+
+Legacy Java sets `arrivalEnabled` to `arrivalTime > 0` and `departureEnabled` to `departureTime > 0` ([`RouteScheduleBeanServiceImpl.java#L392-L395`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/beans/RouteScheduleBeanServiceImpl.java#L392-L395)). It never reads the GTFS boarding fields, so in practice both flags are `true` everywhere except at a stop time of exactly midnight, where they turn `false` (see [Suspected Defects](#suspected-defects)).
+
+Maglev implements the check the fields describe: `arrivalEnabled` is `drop_off_type != 1` and `departureEnabled` is `pickup_type != 1`, with an absent value read as `0` (regular service). This differs from Java in two cases:
+- a stop time at midnight keeps both flags `true`;
+- a stop time with `drop_off_type = 1` or `pickup_type = 1` (no drop-off or no pickup) reports the matching flag as `false`, where Java reports `true`.
+
+Types `2` (phone agency) and `3` (coordinate with driver) still allow boarding, so they keep the flag `true`.
+
+If this is reconsidered, the fallback is Java's `time > 0` comparison. (#2279, maglev PR #2280)
 
 ## Open Questions
 
@@ -348,9 +360,9 @@ Maglev stop references follow [[Stop-Records]], including code fallback and full
 
 **`data.entry.stopTripGroupings[].tripsWithStopTimes[].stopTimes[].departureTime`** — Scheduled departure time, same unit as `arrivalTime`. To compute the absolute Unix millisecond time of either value: `scheduleDate + time * 1000`.
 
-**`data.entry.stopTripGroupings[].tripsWithStopTimes[].stopTimes[].arrivalEnabled`** — `true` when passengers may alight at this stop on this trip. See Suspected Defects for a caveat about midnight times.
+**`data.entry.stopTripGroupings[].tripsWithStopTimes[].stopTimes[].arrivalEnabled`** — `true` when passengers may alight at this stop on this trip: Maglev reports `false` when the stop time's `drop_off_type` is `1`. Legacy Java instead uses `arrivalTime > 0`; see [Implementation Decisions](#implementation-decisions).
 
-**`data.entry.stopTripGroupings[].tripsWithStopTimes[].stopTimes[].departureEnabled`** — `true` when passengers may board at this stop on this trip. See Suspected Defects for the same caveat.
+**`data.entry.stopTripGroupings[].tripsWithStopTimes[].stopTimes[].departureEnabled`** — `true` when passengers may board at this stop on this trip: Maglev reports `false` when the stop time's `pickup_type` is `1`. Legacy Java instead uses `departureTime > 0`; see [Implementation Decisions](#implementation-decisions).
 
 **`data.entry.stopTripGroupings[].tripsWithStopTimes[].stopTimes[].stopHeadsign`** — Per-stop headsign override. Always an empty string in current responses; the field is defined in the schema but never populated by the Java implementation.
 
