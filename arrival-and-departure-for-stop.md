@@ -148,7 +148,7 @@ Java does not check the format of `tripId`. A value that is not in `{agencyId}_{
 
 **`minutesBefore` and `minutesAfter` are validated although Java ignores them (deviates from legacy).**
 
-Java's `ArrivalAndDepartureForStopAction` has no `minutesBefore` or `minutesAfter` parameter. It ignores any value and returns HTTP 200, for example `minutesAfter=abc` or `minutesAfter=2147483648`. Maglev parses both parameters and returns HTTP 400 with a `data.fieldErrors` entry for the parameter for a value that is not an integer or is outside the signed 32-bit range ("must be a valid integer"), and for a negative value ("must be a non-negative integer"). The values do not change the response. Out-of-range rejection was introduced in [#1998](https://github.com/OneBusAway/maglev/pull/1998). The non-integer and negative checks were already in place.
+Java's `ArrivalAndDepartureForStopAction` has no `minutesBefore` or `minutesAfter` parameter. It ignores any value and returns HTTP 200, for example `minutesAfter=abc` or `minutesAfter=2147483648`. Maglev parses both parameters and returns HTTP 400 with a `data.fieldErrors` entry for the parameter for a value that is not an integer or is outside the signed 32-bit range (`Invalid field value for field "<name>".`, the wording Java uses for its own integer parameters), and for a negative value ("must be a non-negative integer"). The values do not change the response. Out-of-range rejection was introduced in [#1998](https://github.com/OneBusAway/maglev/pull/1998). The non-integer and negative checks were already in place. The non-integer wording changed from "must be a valid integer" in [#2098](https://github.com/OneBusAway/maglev/pull/2098) ([#2023](https://github.com/OneBusAway/maglev/issues/2023)).
 
 ---
 
