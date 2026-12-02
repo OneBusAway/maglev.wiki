@@ -43,7 +43,7 @@ Consequences for an explicit lookup:
 | `B_1234` | `A_1234` | No match; B is not a fallback. |
 | No `A_1234`; Maglev retains an unattributed raw `1234` | `A_1234` | Java has no corresponding empty-agency retry. |
 
-This table concerns identity, not freshness or trip/block availability. It does not prescribe a universal HTTP response: [[trip-for-vehicle]] requires a tracked block/active trip, while a vehicle filter on another endpoint has that endpoint's own no-match and schedule behavior. In particular, absence of a matching vehicle must not by itself be interpreted as absence of the requested scheduled arrival.
+This table concerns identity, not freshness or trip/block availability. It does not prescribe a universal HTTP response: [[trip-for-vehicle]] requires a tracked block/active trip, while a vehicle filter on another endpoint has that endpoint's own no-match and schedule behavior. In particular, absence of a matching vehicle must not by itself be interpreted as absence of the requested scheduled trip or arrival. For an otherwise eligible block instance, [[trip-details]] returns HTTP 200 with trip/schedule data according to the inclusion flags and no `status` (Extension 2c); [[arrival-and-departure-for-stop]] can return the scheduled arrival without vehicle-derived data (Extensions 4a and 6b). A vehicle under the wrong namespace is a no-match, not a reason on its own to return 404.
 
 A vehicle namespace need not equal the requested trip's agency: existing producer-qualified IDs are preserved. Validate the vehicle's association with the requested trip/block rather than imposing namespace equality solely because an ID conventionally begins with an agency. See [[Vehicle-Identifiers]].
 
