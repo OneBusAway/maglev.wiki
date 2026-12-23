@@ -193,9 +193,9 @@ Java substitutes an empty `FeedMessage` when a GTFS-RT URL fails to load ([`Gtfs
 
 The entity `id` is the `trip_id`, followed by `_{start_date}` when `start_date` is set and `_{start_time}` when `start_time` is set: `2358020`, `2358020_20261015`, `2358020_20261015_22:30:00`. The ID changes only when the trip identity changes. If two feeds publish a trip update with the same ID for the same agency, the copy from the feed listed first in configuration is kept. Entities are serialized in ascending `id` order.
 
-**`TripUpdate.timestamp` is the source feed's timestamp.**
+**`TripUpdate.timestamp` is the trip update's own timestamp.**
 
-go-gtfs does not retain the upstream `TripUpdate.timestamp`. Maglev sets it to the source trip-updates feed's header timestamp, or to the fetch time when the source has none. Java uses the vehicle's last update time (step 6).
+Maglev exports the upstream `TripUpdate.timestamp`, converted to seconds when a feed sends milliseconds. When the source omits it or sends 0, Maglev uses the source trip-updates feed's header timestamp, or the fetch time when the source has none. Java uses the vehicle's last update time (step 6).
 
 **`header.timestamp`, ETag and caching headers.**
 
