@@ -36,7 +36,7 @@ Rider (accessing the system via a client app).
 - The response contains up to `maxCount` stops whose names match the given prefix.
 - Each stop entry includes its combined ID, name, location, direction, stop code, location type, wheelchair accessibility, associated route IDs, and static route IDs.
 - All routes referenced in the stop entries are fully described in the references block; all agencies owning those routes are also included.
-- The `limitExceeded` flag correctly indicates whether the number of raw prefix matches (before route-type filtering) exceeded `maxCount`.
+- The `limitExceeded` flag correctly indicates whether the number of raw prefix matches (before route-type filtering) exceeded `maxCount`. *Maglev applies the route-type filter before the cap, so `limitExceeded` counts only stops that pass it; see [Implementation Decisions](#implementation-decisions).*
 
 ## Trigger
 
@@ -52,7 +52,7 @@ An HTTP GET request to `/api/where/search/stop.json` (or `.xml`) with a non-empt
 
 4. If the bucket contains more than `maxCount` stops, the list is truncated to `maxCount` and `limitExceeded` is set to `true`. ([`BundleSearchServiceImpl.java:213-223`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-transit-data-federation/src/main/java/org/onebusaway/transit_data_federation/impl/bundle/BundleSearchServiceImpl.java#L213-L223)) *In Maglev, agency-less matches have already been sorted after agency-resolved matches before this truncation; see [Implementation Decisions](#implementation-decisions).*
 
-5. The truncated list is filtered to remove stops that are served exclusively by special-vehicle route types. Specifically: a stop with exactly one route is excluded if that route's type is 711, 712, 713, or 714; a stop with two or more routes is always included regardless of their types; a stop with zero routes is excluded. ([`StopAction.java:61-65`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-api-webapp/src/main/java/org/onebusaway/api/actions/api/where/search/StopAction.java#L61-L65))
+5. The truncated list is filtered to remove stops that are served exclusively by special-vehicle route types. Specifically: a stop with exactly one route is excluded if that route's type is 711, 712, 713, or 714; a stop with two or more routes is always included regardless of their types; a stop with zero routes is excluded. ([`StopAction.java:61-65`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-api-webapp/src/main/java/org/onebusaway/api/actions/api/where/search/StopAction.java#L61-L65)) *Maglev applies this filter before the step 4 truncation, so excluded stops never take a slot; see [Implementation Decisions](#implementation-decisions).*
 
 6. The server converts each remaining stop to its API representation and collects all routes and agencies referenced by those stops into the references block. Routes in the references block are sorted by short name (plain lexicographic compare, falling back directly to the combined route ID when short name is unset); within each agency, the primary agency's routes appear first when a custom sort is configured. ([`BeanFactoryV2.java:147-161`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-api-core/src/main/java/org/onebusaway/api/model/transit/BeanFactoryV2.java#L147-L161)) *Maglev deviates from this for route and agency reference ordering — see [Implementation Decisions](#implementation-decisions).*
 
@@ -64,7 +64,7 @@ An HTTP GET request to `/api/where/search/stop.json` (or `.xml`) with a non-empt
 The server returns HTTP 404 with code 404 and text "resource not found" in the standard envelope. *Maglev deviates from this — see [Implementation Decisions](#implementation-decisions).*
 
 **2b. Stops match the prefix but all are excluded by the route-type filter:**
-The server returns HTTP 200 with an empty list. `limitExceeded` may be `true` if the pre-filter count exceeded `maxCount`. (Note: the 404 check occurs before filtering, so an all-filtered result does not produce a 404.)
+The server returns HTTP 200 with an empty list. `limitExceeded` may be `true` if the pre-filter count exceeded `maxCount`. (Note: the 404 check occurs before filtering, so an all-filtered result does not produce a 404.) *In Maglev, `limitExceeded` is `false` here, because filtered stops are not counted.*
 
 **Input validation failure:**
 If `input` is absent, Struts2 request validation fires before the action runs. The response is HTTP 404 with the body `{"fieldErrors":{"input":["missing input"]}}` — a raw validation error object, not the standard OBA response envelope. *Maglev intentionally returns HTTP 400 in its standard validation envelope instead — see [Implementation Decisions](#implementation-decisions).*
@@ -86,7 +86,7 @@ When `includeReferences=false` is passed, no routes are added to the references 
 
 [`StopAction.java:55-66`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-api-webapp/src/main/java/org/onebusaway/api/actions/api/where/search/StopAction.java#L55-L66)
 
-The `maxCount` cap is applied before the route-type filter. A response may therefore contain `limitExceeded=true` alongside a list with fewer than `maxCount` entries (because some of the capped entries were subsequently filtered out). A caller cannot determine from `limitExceeded` alone whether there are additional unfiltered results beyond what was returned.
+The `maxCount` cap is applied before the route-type filter. A response may therefore contain `limitExceeded=true` alongside a list with fewer than `maxCount` entries (because some of the capped entries were subsequently filtered out). A caller cannot determine from `limitExceeded` alone whether there are additional unfiltered results beyond what was returned. *Maglev intentionally corrects this; see [Implementation Decisions](#implementation-decisions).*
 
 **3. Route-type filter does not apply to stops with multiple routes**
 
@@ -173,6 +173,10 @@ Legacy Java sorts stop suggestions by the stop bean's combined ID: each key inse
 Maglev loads raw GTFS stops without an `agency_id` column and resolves stop agency context from serving routes. Its stop-search query therefore uses the lowest agency ID in `stop_agencies` to build the combined-ID sort key. If a matching stop has no serving route, there is no `stop_agencies` row and no combined ID to sort by; Maglev sorts those agency-less matches after agency-resolved matches, with raw stop ID only as a final tie-break among the agency-less rows.
 
 Practical effect versus legacy: unserved stops are still excluded later by the route-type filter, but in Maglev they no longer consume early `maxCount` slots ahead of real routed stops. A capped query can therefore return a routed stop where legacy Java might have spent that slot on an unserved stop that is subsequently filtered out. If Maglev later grows a federated bundle-level stop identity or another canonical agency assignment for every stop, this rule should be revisited.
+
+**Routeless and single special-vehicle-route stops are filtered out before `maxCount` truncation, rather than after it as in legacy Java (deviates from legacy).**
+
+Java truncates the matches to `maxCount` and then removes stops with no routes or with a single route of type 711-714 ([`StopAction.java:55-66`](https://github.com/OneBusAway/onebusaway-application-modules/blob/095bf1ac3aeb7009b9f78e7f1cb4c65bd38b988a/onebusaway-api-webapp/src/main/java/org/onebusaway/api/actions/api/where/search/StopAction.java#L55-L66)), so excluded stops can take slots from valid ones, and `limitExceeded` can be `true` when no more valid stops exist (Suspected Defect 2). Maglev applies the same filter in the search query, before the cap: valid stops fill the list, and `limitExceeded` is `true` only when more than `maxCount` stops pass the filter. The filter rule itself is unchanged ([#2489](https://github.com/OneBusAway/maglev/pull/2489)).
 
 **`data.references.agencies` is sorted by agency ID only, rather than preserving Java's default insertion order or primary-agency override (deviates from legacy/spec prose).**
 
@@ -316,7 +320,7 @@ Maglev stop objects follow [[Stop-Records]] in both results and references; see 
 
 **`data.list`** — Array of stop objects matching the query. May be empty if all matched stops were excluded by the route-type filter. *Maglev also returns an empty list rather than a 404 when no stops matched the prefix at all — see [Implementation Decisions](#implementation-decisions).*
 
-**`data.limitExceeded`** — `true` if the raw number of index matches exceeded `maxCount` before filtering. The actual list may contain fewer than `maxCount` entries. *Maglev sorts agency-less matches after agency-resolved matches before checking this cap; see [Implementation Decisions](#implementation-decisions).*
+**`data.limitExceeded`** — `true` if the raw number of index matches exceeded `maxCount` before filtering. The actual list may contain fewer than `maxCount` entries. *Maglev sorts agency-less matches after agency-resolved matches before checking this cap; see [Implementation Decisions](#implementation-decisions).* *In Maglev, only stops that pass the route-type filter count toward the cap, so a list shorter than `maxCount` always has `limitExceeded: false`.*
 
 **`data.outOfRange`** — Always `false` for this endpoint.
 
