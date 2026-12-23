@@ -158,6 +158,7 @@ Java builds one selector per affected-entity clause, copies a non-null `agency_i
 - Retains a non-empty raw `stop_id` even where Java would discard it as another agency's. This preserves upstream targeting rather than silently losing a stop constraint. Without an agency qualifier, raw stop IDs can be ambiguous to consumers merging agencies; this choice does not solve that namespace problem.
 - Keeps selector order except for the trailing run after the last selector with an `agency_id`. That run is sorted by route ID, trip ID, then stop ID. go-gtfs can append route-only selectors in map order; sorting prevents unchanged alerts from churning bytes and ETags. Java's collection order is not a stable wire-order contract.
 - Does not synthesize an `agency_id` for an agency-less selector. Trip selectors contain only `trip.trip_id`, as Java does.
+- Keeps `direction_id` on a selector that has a `route_id`, including direction 0. Java drops it, which widens a one-direction alert to the whole route.
 
 The partial sort never moves the first agency selector that iOS uses to accept an alert. Dropping empty selectors satisfies GTFS-RT's requirement that a selector have at least one field. These are accepted export normalization choices, not a request to reproduce Java's empty-selector defect. If selector normalization is moved into go-gtfs later, preserve this ordering and agency-presence contract.
 
@@ -274,6 +275,7 @@ Fields the endpoint does not populate: `cause`, `effect`, `severity_level`, `tts
 |---|---|
 | `agency_id` | Java: as ingested. Maglev omits empty IDs and does not synthesize missing ones; see Implementation Decisions. |
 | `route_id` | Raw route ID, agency prefix removed. |
+| `direction_id` | Java: omitted. Maglev: copied when the selector has a `route_id`. |
 | `trip.trip_id` | Raw trip ID, agency prefix removed. |
 | `stop_id` | Raw stop ID, agency prefix removed. Java omits stops belonging to other agencies, which can leave a selector empty (see Suspected Defects). Maglev retains non-empty foreign stop IDs and drops empty selectors; see Implementation Decisions. |
 
